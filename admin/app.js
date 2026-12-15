@@ -45,7 +45,7 @@ function previewBase() {
 }
 
 export async function mount(root, { fetch = window.fetch.bind(window), now = Date.now } = {}) {
-  const state = { manifest: null, creatives: [], selected: -1, saved: '', etag: '', confirmDelete: false, saving: false };
+  const state = { manifest: null, creatives: [], selected: -1, touched: new Set(), saved: '', etag: '', confirmDelete: false, saving: false };
 
   const message = h('p', { class: 'ed-message', role: 'status' });
   const dirty = h('span', { class: 'ed-dirty', text: 'Unsaved changes', hidden: true });
@@ -117,9 +117,8 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
         el.type = raw && Number.isNaN(Date.parse(raw)) ? 'text' : 'datetime-local';
       }
       if (f.type === 'number') {
-        // Same for a number box: show a value it cannot read as text.
-        const raw = values[f.name];
-        el.type = raw && !Number.isFinite(Number(raw)) ? 'text' : 'number';
+        // Same for a number box: anything but a real number shows as text.
+        el.type = c[f.name] === undefined || typeof c[f.name] === 'number' ? 'number' : 'text';
       }
       el.value = values[f.name];
     }
@@ -177,15 +176,18 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
 
   function select(i) {
     state.selected = i;
+    state.touched = new Set();
     state.confirmDelete = false;
     fillForm();
     refresh();
   }
 
-  function onEdit() {
+  // Only fields the user edits are read back from the form.
+  function onEdit(e) {
     const i = state.selected;
     if (i < 0) return;
-    state.creatives[i] = fromForm(readForm(), state.creatives[i]);
+    if (e?.target?.name) state.touched.add(e.target.name);
+    state.creatives[i] = fromForm(readForm(), state.creatives[i], state.touched);
     state.confirmDelete = false;
     refresh();
   }

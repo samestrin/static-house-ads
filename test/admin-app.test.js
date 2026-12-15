@@ -265,7 +265,10 @@ describe('editor', () => {
     // Simulate the browser's url sanitizing: the box shows the value without spaces.
     $('[name="url"]').value = 'https://a.example/';
     type('title', 'Changed');
-    expect($('.ed-errors').textContent).toMatch(/url: /);
+    $('.ed-save').click();
+    await vi.waitFor(() => expect(server.calls.some((c) => c.method === 'PUT')).toBe(true));
+    const sent = JSON.parse(server.calls.find((c) => c.method === 'PUT').body);
+    expect(sent.creatives[0]).toEqual({ ...A, url: ' https://a.example/ ', tier: 1, title: 'Changed' });
   });
 });
 
