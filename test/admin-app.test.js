@@ -248,5 +248,24 @@ describe('editor', () => {
     $$('.ed-item')[1].click();
     expect($('[name="weight"]').type).toBe('number');
   });
+
+  it('shows a tier the number box would misread (0x10, +2) as text, and saves it unchanged', async () => {
+    const server = fakeServer({ version: 1, creatives: [{ ...A, tier: '0x10', weight: '+2' }] });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    expect($('[name="tier"]').type).toBe('text');
+    expect($('[name="weight"]').type).toBe('text');
+    type('title', 'Changed');
+    expect($('.ed-errors').textContent).toMatch(/tier: /);
+  });
+
+  it('keeps a field the user did not touch even when the browser changed how it shows it', async () => {
+    const server = fakeServer({ version: 1, creatives: [{ ...A, url: ' https://a.example/ ', tier: 1 }] });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    expect($('[name="tier"]').type).toBe('number');
+    // Simulate the browser's url sanitizing: the box shows the value without spaces.
+    $('[name="url"]').value = 'https://a.example/';
+    type('title', 'Changed');
+    expect($('.ed-errors').textContent).toMatch(/url: /);
+  });
 });
 

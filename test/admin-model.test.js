@@ -75,6 +75,24 @@ describe('toForm / fromForm', () => {
     expect(fromForm({ ...toForm(spaced), title: ' Acme 2 ' }, spaced).title).toBe('Acme 2');
   });
 
+  it('copies every field the user did not touch from the original, even if the browser changed its value', () => {
+    const odd = { ...FULL, url: ' https://acme.example/ ', body: '   ', tier: null, weight: true };
+    // A url input strips the spaces, and number inputs blank values they cannot read.
+    const form = { ...toForm(odd), url: 'https://acme.example/', tier: '', weight: '', title: 'New' };
+    const c = fromForm(form, odd, new Set(['title']));
+    expect(c.title).toBe('New');
+    expect(c.url).toBe(' https://acme.example/ ');
+    expect(c.body).toBe('   ');
+    expect(c.tier).toBeNull();
+    expect(c.weight).toBe(true);
+  });
+
+  it('builds a touched field from the form, and leaves out a touched field the user emptied', () => {
+    const c = fromForm({ ...toForm(FULL), cta: '', title: ' T ' }, FULL, new Set(['cta', 'title']));
+    expect(c.title).toBe('T');
+    expect('cta' in c).toBe(false);
+  });
+
   it('writes dates as UTC ISO strings without milliseconds', () => {
     expect(fromForm(toForm(FULL), FULL).start_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
   });
