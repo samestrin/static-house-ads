@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeHost, isLive, pickCreative } from '../src/select.js';
+import { normalizeHost, isLive, pickCreative, inFlight, topPool } from '../src/select.js';
 
 const NOW = Date.parse('2027-01-15T00:00:00Z');
 
@@ -128,3 +128,26 @@ describe('pickCreative', () => {
     expect(picked.id).toBe('house');
   });
 });
+
+describe('inFlight', () => {
+  it('is true with no dates, inside the dates, and at start_at; false before start and at or after end', () => {
+    expect(inFlight(creative(), NOW)).toBe(true);
+    expect(inFlight(creative({ start_at: '2027-01-15T00:00:00Z' }), NOW)).toBe(true);
+    expect(inFlight(creative({ start_at: '2027-01-16T00:00:00Z' }), NOW)).toBe(false);
+    expect(inFlight(creative({ end_at: '2027-01-15T00:00:00Z' }), NOW)).toBe(false);
+    expect(inFlight(creative({ end_at: '2027-01-16T00:00:00Z' }), NOW)).toBe(true);
+  });
+});
+
+describe('topPool', () => {
+  it('keeps only the lowest tier, in order', () => {
+    const a = creative({ id: 'a', tier: 2 });
+    const b = creative({ id: 'b', tier: 1 });
+    const c = creative({ id: 'c', tier: 1 });
+    expect(topPool([a, b, c]).map((x) => x.id)).toEqual(['b', 'c']);
+  });
+  it('is empty for no cards', () => {
+    expect(topPool([])).toEqual([]);
+  });
+});
+
