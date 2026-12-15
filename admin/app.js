@@ -100,6 +100,8 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     };
     function draw() {
       const list = items();
+      const focused = box.contains(document.activeElement) ? document.activeElement : null;
+      const keep = focused?.classList.contains('ed-slot') ? focused.textContent : null;
       let parts;
       if (f.name === 'slots') {
         const known = [];
@@ -137,6 +139,10 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
       for (const n of [...box.childNodes]) if (n !== entry) n.remove();
       if (entry.parentNode !== box) box.append(entry);
       for (const n of parts) box.insertBefore(n, entry);
+      if (focused && focused !== entry) {
+        const same = keep !== null && parts.find((b) => b.textContent === keep);
+        (same || entry).focus();
+      }
     }
     entry.addEventListener('input', () => {
       const v = entry.value;
@@ -282,7 +288,14 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     if (t.invalid) cls.push('ed-item--invalid');
     const tile = h(
       'button',
-      { type: 'button', class: cls.join(' '), title: tileTitle(t, slot ?? 'no slot'), onclick: () => select(t.index) },
+      {
+        type: 'button',
+        class: cls.join(' '),
+        title: tileTitle(t, slot ?? 'no slot'),
+        'data-index': String(t.index),
+        'aria-current': t.index === state.selected ? 'true' : undefined,
+        onclick: () => select(t.index),
+      },
       h('span', { class: 'ed-item__title', text: t.title }),
       h('span', { class: 'ed-item__id', text: t.id || '(no id)' }),
       h('span', { class: `ed-status ed-status--${t.status}`, text: t.status }),
@@ -293,7 +306,21 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     return tile;
   }
 
+  // Redrawing the board replaces its buttons. If one had focus, put focus on
+  // the tile for the same card (in the same lane when it is still there), or
+  // on the selected card's tile after Add.
   function renderBoard(errs) {
+    const focused = board.contains(document.activeElement) ? document.activeElement : null;
+    const lane = focused?.closest('.ed-lane')?.dataset.slot;
+    const index = focused?.dataset.index ?? String(state.selected);
+    drawBoard(errs);
+    if (!focused) return;
+    const tiles = [...board.querySelectorAll(`.ed-item[data-index="${index}"]`)];
+    const target = tiles.find((t) => t.closest('.ed-lane').dataset.slot === lane) || tiles[0] || board.querySelector('.ed-add');
+    target?.focus();
+  }
+
+  function drawBoard(errs) {
     const addTile = (large) =>
       h('button', {
         type: 'button',
@@ -315,7 +342,7 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
           track.push(renderTile(t, slot));
         }
         if (i === 0) track.push(addTile(false));
-        return h('div', { class: 'ed-lane' }, h('span', { class: 'ed-lane__name', text: slot ?? '(no slot)' }), ...track);
+        return h('div', { class: 'ed-lane', 'data-slot': slot ?? '' }, h('span', { class: 'ed-lane__name', text: slot ?? '(no slot)' }), ...track);
       }),
     );
   }
@@ -366,8 +393,13 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     const i = state.selected;
     if (i < 0) return;
     if (e?.target?.name) state.touched.add(e.target.name);
+    const next = fromForm(readForm(), state.creatives[i], state.touched);
+    // A change event after the input events, or a blur, often changes
+    // nothing. Redrawing then would replace the tile under the mouse and
+    // lose the click.
+    if (JSON.stringify(next) === JSON.stringify(state.creatives[i]) && !state.confirmDelete) return;
     if (banner.dataset.tone === 'ok') say('');
-    state.creatives[i] = fromForm(readForm(), state.creatives[i], state.touched);
+    state.creatives[i] = next;
     state.confirmDelete = false;
     refresh();
   }
