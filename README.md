@@ -4,7 +4,7 @@ Server-free house promos and flat-rate sponsorships for site owners who run seve
 
 [![CI](https://github.com/samestrin/static-house-ads/actions/workflows/ci.yml/badge.svg)](https://github.com/samestrin/static-house-ads/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/samestrin/static-house-ads)](LICENSE)
 
-A build step checks `cards.json` and inlines it into one small script, `p.js` (under 2 KB gzipped with the sample cards). Any static host serves it, and Netlify and Cloudflare are supported out of the box. There is no ad server and no database to run or patch.
+A build step checks `cards.json` and inlines it into one small script, `p.js` (about 2 KB gzipped with the sample cards). Any static host serves it, and Netlify and Cloudflare are supported out of the box. There is no ad server and no database to run or patch.
 
 ## Why
 
@@ -37,7 +37,7 @@ npx wrangler dev   # or open dist/index.html through any static server
 Output of `npm run build` with the sample `cards.json`:
 
 ```text
-built /path/to/static-house-ads/dist/p.js: 2 creatives, 3860 bytes, 1781 gzipped
+built /path/to/static-house-ads/dist/p.js: 2 creatives, 4412 bytes, 2011 gzipped
 ```
 
 `dist/` now holds `p.js`, the demo page `index.html`, `_headers`, and any local images under content-hashed names. A live copy of the demo page runs at https://static-house-ads-demo.netlify.app.
@@ -120,14 +120,14 @@ File and attribute names avoid the word "ad", because ad-block filter lists hide
 - **No hard caps.** It cannot stop a campaign at an exact impression or click count, because nothing counts centrally.
 - **No usage billing.** No per-impression or per-click billing and no bot filtering. Sell flat-rate placements.
 - **Changes need a build.** Editing a creative means a commit and a deploy. Browsers may keep the old `p.js` for up to 5 minutes, and serve it stale while refreshing for up to a day.
-- **Measurement is client-side.** UTM tags always work. View and click events need Plausible on the host page, and ad blockers may stop them.
+- **Measurement is client-side.** UTM tags always work. View and click events need an analytics tool on the host page (Google Analytics 4, Plausible, Umami, Fathom or Matomo built in, or any tool through a DOM event), and ad blockers may stop them.
 - **Site lists match exact host names.** `example.com` does not match `blog.example.com`. A leading `www.` is ignored.
 
 ## Documentation
 
 - [Card reference](docs/cards.md): every manifest field, local images, and selling a sponsorship.
 - [Deploy](docs/deploy.md): Netlify, Cloudflare Workers and Cloudflare Pages, and the cache rules.
-- [Measuring](docs/measuring.md): UTM tags and Plausible events.
+- [Measuring](docs/measuring.md): UTM tags, view and click events, and connecting an analytics tool.
 
 ## Development
 
