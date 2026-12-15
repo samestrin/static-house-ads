@@ -28,13 +28,15 @@ beforeEach(() => {
   window.plausible = vi.fn();
   vi.useFakeTimers();
 });
-const setVisibility = (state) => {
-  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
-  document.dispatchEvent(new Event('visibilitychange'));
+// Each visibility test gets its own document, so listeners left by earlier
+// tests cannot react to its visibility changes.
+const setVisibility = (state, doc) => {
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => state });
+  doc.dispatchEvent(new Event('visibilitychange'));
 };
+const freshDoc = () => document.implementation.createHTMLDocument();
 
 afterEach(() => {
-  delete document.visibilityState;
   for (const k of ['plausible', 'gtag', 'umami', 'fathom', '_paq']) delete window[k];
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -248,14 +250,15 @@ describe('trackView', () => {
   });
 
   it('does not count time while the tab is hidden', () => {
-    const node = document.createElement('div');
+    const doc = freshDoc();
+    const node = doc.createElement('div');
     trackView(node, PROPS);
     observers[0].fire(0.6);
     vi.advanceTimersByTime(500);
-    setVisibility('hidden');
+    setVisibility('hidden', doc);
     vi.advanceTimersByTime(5000);
     expect(window.plausible).not.toHaveBeenCalled();
-    setVisibility('visible');
+    setVisibility('visible', doc);
     vi.advanceTimersByTime(999);
     expect(window.plausible).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
@@ -263,8 +266,9 @@ describe('trackView', () => {
   });
 
   it('does not start the timer in a tab that loads hidden', () => {
-    setVisibility('hidden');
-    const node = document.createElement('div');
+    const doc = freshDoc();
+    setVisibility('hidden', doc);
+    const node = doc.createElement('div');
     trackView(node, PROPS);
     observers[0].fire(0.9);
     vi.advanceTimersByTime(5000);
@@ -272,18 +276,19 @@ describe('trackView', () => {
   });
 
   it('does not restart on visible when the unit is out of view, and sends only once', () => {
-    const node = document.createElement('div');
+    const doc = freshDoc();
+    const node = doc.createElement('div');
     trackView(node, PROPS);
     observers[0].fire(0.6);
     vi.advanceTimersByTime(1000);
-    setVisibility('hidden');
-    setVisibility('visible');
+    setVisibility('hidden', doc);
+    setVisibility('visible', doc);
     vi.advanceTimersByTime(5000);
     expect(window.plausible).toHaveBeenCalledTimes(1);
-    const other = document.createElement('div');
+    const other = doc.createElement('div');
     trackView(other, PROPS);
     observers[1].fire(0.1);
-    setVisibility('visible');
+    setVisibility('visible', doc);
     vi.advanceTimersByTime(5000);
     expect(window.plausible).toHaveBeenCalledTimes(1);
   });
