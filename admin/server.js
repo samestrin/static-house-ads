@@ -2,7 +2,7 @@
 // starts it on 127.0.0.1, and it serves only the editor's own files, local
 // images and one API route.
 import http from 'node:http';
-import { readFile, writeFile, rename, unlink } from 'node:fs/promises';
+import { readFile, writeFile, rename, unlink, realpath, stat, chmod } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes, createHash } from 'node:crypto';
@@ -61,27 +61,46 @@ function send(res, status, body, type = 'application/json; charset=utf-8', extra
 
 const fail = (res, status, ...errors) => send(res, status, JSON.stringify({ errors }));
 
+// Resolves to the body text, or to null as soon as the body is over the
+// limit. The caller then answers 413 and closes the connection.
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    let over = false;
-    req.on('data', (c) => {
+    const onData = (c) => {
       size += c.length;
-      if (size > MAX_BODY_BYTES) over = true;
-      else chunks.push(c);
-    });
-    req.on('end', () => resolve(over ? null : Buffer.concat(chunks).toString('utf8')));
+      if (size <= MAX_BODY_BYTES) return chunks.push(c);
+      req.off('data', onData);
+      req.pause();
+      resolve(null);
+    };
+    req.on('data', onData);
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
     req.on('error', reject);
   });
 }
 
-// Write to a temp file in the same folder, then rename: a crash never leaves a half-written file.
+// Answer 413 and drop the connection, so the rest of the upload is never read.
+function tooLarge(req, res) {
+  res.setHeader('connection', 'close');
+  res.on('finish', () => req.destroy());
+  return fail(res, 413, `body over ${MAX_BODY_BYTES} bytes`);
+}
+
+// Write to a temp file in the same folder, then rename: a crash never leaves
+// a half-written file. A symlinked file is written at its target, so the link
+// stays, and the new file keeps the old file's mode.
 async function writeAtomic(file, text) {
-  const tmp = path.join(path.dirname(file), `.${path.basename(file)}.${randomBytes(6).toString('hex')}.tmp`);
+  const target = await realpath(file).catch((e) => {
+    if (e.code === 'ENOENT') return file;
+    throw e;
+  });
+  const mode = await stat(target).then((st) => st.mode & 0o7777, () => null);
+  const tmp = path.join(path.dirname(target), `.${path.basename(target)}.${randomBytes(6).toString('hex')}.tmp`);
   try {
     await writeFile(tmp, text);
-    await rename(tmp, file);
+    if (mode !== null) await chmod(tmp, mode);
+    await rename(tmp, target);
   } catch (e) {
     await unlink(tmp).catch(() => {});
     throw e;
@@ -110,16 +129,26 @@ async function serveFile(res, file, extra) {
   send(res, 200, data, TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream', extra);
 }
 
-function assetPath(root, pathname) {
+// The real path of a file under assets/, or null. Symlinks are resolved first,
+// so a link inside assets/ cannot point at a file outside it.
+async function assetPath(root, pathname) {
   let rel;
   try {
     rel = decodeURIComponent(pathname.slice('/assets/'.length));
   } catch {
     return null;
   }
+  if (rel.includes('\0')) return null;
+  const inside = (base, file) => file.startsWith(base + path.sep);
   const base = path.resolve(root, 'assets');
-  const file = path.resolve(base, rel);
-  return file.startsWith(base + path.sep) && !rel.includes('\0') ? file : null;
+  if (!inside(base, path.resolve(base, rel))) return null;
+  try {
+    const realBase = await realpath(base);
+    const real = await realpath(path.resolve(base, rel));
+    return inside(realBase, real) ? real : null;
+  } catch {
+    return null;
+  }
 }
 
 export function createAdminServer({ root = process.cwd(), manifest = 'cards.json' } = {}) {
@@ -151,8 +180,9 @@ export function createAdminServer({ root = process.cwd(), manifest = 'cards.json
           return fail(res, 415, 'content type must be application/json');
         }
         if (!req.headers['if-match']) return fail(res, 428, 'save refused: missing If-Match header');
+        if (Number(req.headers['content-length']) > MAX_BODY_BYTES) return tooLarge(req, res);
         const body = await readBody(req);
-        if (body === null) return fail(res, 413, `body over ${MAX_BODY_BYTES} bytes`);
+        if (body === null) return tooLarge(req, res);
         let data;
         try {
           data = JSON.parse(body);
@@ -179,7 +209,7 @@ export function createAdminServer({ root = process.cwd(), manifest = 'cards.json
       if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405, 'method not allowed');
       if (FILES[pathname]) return serveFile(res, path.join(PKG, FILES[pathname]));
       if (pathname.startsWith('/assets/')) {
-        const file = assetPath(root, pathname);
+        const file = await assetPath(root, pathname);
         return file ? serveFile(res, file, { 'content-security-policy': ASSET_CSP }) : fail(res, 404, 'not found');
       }
       return fail(res, 404, 'not found');
