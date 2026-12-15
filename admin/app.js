@@ -116,6 +116,11 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
         const raw = values[f.name];
         el.type = raw && Number.isNaN(Date.parse(raw)) ? 'text' : 'datetime-local';
       }
+      if (f.type === 'number') {
+        // Same for a number box: show a value it cannot read as text.
+        const raw = values[f.name];
+        el.type = raw && !Number.isFinite(Number(raw)) ? 'text' : 'number';
+      }
       el.value = values[f.name];
     }
   }

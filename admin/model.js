@@ -39,10 +39,16 @@ export function toForm(c) {
 export function fromForm(f, original = {}) {
   const c = {};
   for (const [k, v] of Object.entries(original)) if (!FORM_FIELDS.includes(k)) c[k] = v;
-  for (const k of ['id', 'url', 'title']) c[k] = String(f[k] ?? '').trim();
+  // An untouched text field keeps its exact text, spaces included. A changed
+  // one is trimmed.
+  const text = (k) => {
+    const raw = String(f[k] ?? '');
+    return typeof original[k] === 'string' && raw === original[k] ? raw : raw.trim();
+  };
+  for (const k of ['id', 'url', 'title']) c[k] = text(k);
   for (const k of ['body', 'cta', 'image', 'image_alt']) {
-    const v = String(f[k] ?? '').trim();
-    if (v) c[k] = v;
+    const v = text(k);
+    if (v.trim()) c[k] = v;
   }
   for (const k of LIST_FIELDS) {
     const v = String(f[k] ?? '').split(/[\s,]+/).filter(Boolean);
