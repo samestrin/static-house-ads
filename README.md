@@ -1,22 +1,58 @@
 # static-house-ads
 
-Server-free house promos for sites you own: cross-promote your projects, and sell flat-rate sponsorships, from one JSON file in Git.
+Server-free house promos and flat-rate sponsorships for site owners who run several sites, built from one JSON file in Git.
 
-There is no ad server and no database. A build step checks `cards.json` and inlines it into one small script, `p.js` (about 2 KB gzipped). Any static host serves it. Netlify and Cloudflare are supported out of the box.
+[![CI](https://github.com/samestrin/static-house-ads/actions/workflows/ci.yml/badge.svg)](https://github.com/samestrin/static-house-ads/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/github/license/samestrin/static-house-ads)](LICENSE)
 
-## How it works
+A build step checks `cards.json` and inlines it into one small script, `p.js` (under 2 KB gzipped with the sample cards). Any static host serves it, and Netlify and Cloudflare are supported out of the box. There is no ad server and no database to run or patch.
 
-1. You list your promos ("creatives") in `cards.json`.
-2. `npm run build` checks every field and fails with a clear message on bad data. Then it writes `dist/p.js` with the creatives inlined, so a page makes one request, not two.
-3. Each host page has slots. The script fills each slot with one creative and hides slots that have no match.
+## Why
 
-Selection, per slot:
+- **An ad server is a server to secure.** Self-hosted ad servers are a known attack target, and a compromised one sends hostile code to every site that loads its tag. Here the delivery is a static file, so there is no admin panel, database or server code on the public side.
+- **Cross-promotion should not need a platform.** Promote each of your sites on the others with a Git commit. A creative never appears on the site it links to.
+- **Sponsorships need rules, not auctions.** Tiers, weights and flight dates let you sell a flat-rate slot ("50% share of voice for January") and fall back to house promos when it ends.
+- **Promos should not slow pages.** One deferred request, a size budget enforced at build time, and no extra JSON fetch.
+- **Bad data should fail the build, not the page.** The manifest is checked in code before anything ships, and every field is rendered as text.
 
-- Keep only creatives that are live: right slot, inside their dates, allowed on this site, matching the page's tags, and not linking to the site they appear on.
-- Take the lowest `tier` number that still has live creatives (for example 1 = sponsor, 2 = house).
-- Pick one at random by `weight`. One page never shows the same creative twice.
+## Install
 
-## Embed it
+Requires Node.js 22 or later and npm.
+
+```sh
+git clone https://github.com/samestrin/static-house-ads
+cd static-house-ads
+npm ci
+```
+
+Use it as a template: keep your own `cards.json` in your copy, and deploy the copy to your host.
+
+## Quick start
+
+```sh
+npm ci
+npm run build
+npx wrangler dev   # or open dist/index.html through any static server
+```
+
+Output of `npm run build` with the sample `cards.json`:
+
+```text
+built /path/to/static-house-ads/dist/p.js: 2 creatives, 3860 bytes, 1781 gzipped
+```
+
+`dist/` now holds `p.js`, the demo page `index.html`, `_headers`, and any local images under content-hashed names. A live copy of the demo page runs at https://static-house-ads-demo.netlify.app.
+
+## Usage
+
+| Command | What it does |
+|---|---|
+| `npm run build` | Checks `cards.json` and writes `dist/`. |
+| `npm run build -- --manifest <file>` | Builds from another manifest file. |
+| `npm run build -- --max-gzip <bytes>` | Sets the gzipped size budget for `p.js` (default 5120). |
+| `npm test` | Runs the test suite. |
+| `npm run lint` | Runs ESLint. |
+
+Add slots to any page, then load the script once:
 
 ```html
 <div data-promo-slot="sidebar"></div>
@@ -25,138 +61,89 @@ Selection, per slot:
 <script src="https://promo.example.com/p.js" defer></script>
 ```
 
-Reserve the slot's space in your CSS (`min-height` or `aspect-ratio`) so the page does not jump when the card appears. A slot with no match gets the `hidden` attribute.
-
-The card is a plain link you style yourself:
-
-```html
-<a class="shp-card" href="…" rel="noopener">
-  <img class="shp-card__image" alt="…">      <!-- if the creative has an image -->
-  <span class="shp-card__label">Sponsored</span> <!-- if sponsored: true -->
-  <span class="shp-card__title">…</span>
-  <span class="shp-card__body">…</span>
-  <span class="shp-card__cta">…</span>
-</a>
-```
-
-File and attribute names avoid the word "ad", because ad-block filter lists hide elements and scripts with names like `ads.js` or `ad-slot`.
-
-## cards.json
+Add a creative to `cards.json`:
 
 ```json
 {
   "version": 1,
   "creatives": [
     {
-      "id": "sponsor-acme-q1",
-      "tier": 1,
-      "weight": 50,
-      "slots": ["sidebar", "inline"],
-      "include_sites": ["site-a.dev", "site-b.dev"],
-      "exclude_sites": [],
-      "tags": ["security", "devtools"],
-      "start_at": "2027-01-01T00:00:00Z",
-      "end_at": "2027-02-01T00:00:00Z",
-      "url": "https://acme.example",
-      "title": "Acme Security",
-      "body": "Automated dependency auditing for Go and Rust.",
-      "cta": "Try free",
-      "image": "https://cdn.example.com/cards/acme.webp",
-      "image_alt": "Acme logo",
-      "sponsored": true
+      "id": "house-site-b",
+      "slots": ["sidebar"],
+      "url": "https://site-b.example/",
+      "title": "Site B",
+      "body": "The other thing I make.",
+      "cta": "Take a look"
     }
   ]
 }
 ```
 
-| Field | Required | Default | Notes |
-|---|---|---|---|
-| `id` | yes | | 1-64 letters, digits, `-`, `_`. Unique. Used as the UTM campaign. |
-| `slots` | yes | | Slot names this creative may fill. |
-| `url` | yes | | Must be `https`. |
-| `title` | yes | | Plain text. |
-| `tier` | no | `2` | Whole number, 0 or more. Lower wins. |
-| `weight` | no | `1` | Number above 0. Share of draws within its tier. |
-| `include_sites` | no | `[]` | Bare host names, matched exactly (`example.com` does not match `blog.example.com`). Empty means every site. `www.` is ignored. |
-| `exclude_sites` | no | `[]` | Bare host names. |
-| `tags` | no | `[]` | When set, the slot's `data-tags` must share at least one tag. |
-| `start_at`, `end_at` | no | none | ISO 8601 with a time zone. `start_at` is inclusive, `end_at` is exclusive. |
-| `body`, `cta` | no | `""` | Plain text. Left out when empty. |
-| `image` | no | none | An `https` URL, or a path under `assets/` in this repo. |
-| `image_alt` | no | `""` | Empty means a decorative image. |
-| `sponsored` | no | `false` | Adds `rel="sponsored"` and a visible "Sponsored" label. Use it for paid placements. |
+Each slot shows one live creative, picked from the lowest `tier` that has one, then at random by `weight`. A slot with no match is hidden. Style the card with the `shp-card` classes, and reserve the slot's space in your CSS so the page does not jump. See [the card reference](docs/cards.md) for every field.
 
-Unknown fields fail the build, so a typo such as `end_date` cannot silently turn off a rule. Every field is rendered as text, never as HTML.
+## Configuration
 
-Local images go in `assets/`. The build copies each one under a content-hashed name (`assets/acme.1a2b3c4d5e.webp`), so the host can cache images for a year and a changed image still shows at once.
+All configuration is in `cards.json` and the two build flags above. There are no environment variables.
 
-### Selling a sponsorship
+| Name | Default | Meaning |
+|---|---|---|
+| `cards.json` | required | The manifest. See [docs/cards.md](docs/cards.md). |
+| `--manifest` | `cards.json` | Manifest path, relative to the working directory. |
+| `--max-gzip` | `5120` | Build fails when gzipped `p.js` is larger. |
+| `public/_headers` | see [docs/deploy.md](docs/deploy.md) | Cache rules, read by Netlify and Cloudflare. |
 
-Add the sponsor at `tier: 1` with `sponsored: true`, a `start_at` and an `end_at`. While the flight is live, it fills its slots ahead of your house creatives. Give a house creative `tier: 1` too, and the weights set the share of voice: sponsor `weight: 50` with house `weight: 50` is a 50% share. When the flight ends, the house creatives return by themselves.
+## Output and exit codes
 
-## Measuring
+`npm run build` prints one summary line on success. On failure it prints every problem at once and writes nothing:
 
-Every link gets `utm_source=<host>&utm_medium=house&utm_campaign=<id>`. UTM values already in `url` are kept.
-
-When the page has [Plausible](https://plausible.io), the script also sends:
-
-- `promo_view` when a card is at least 50% visible for 1 second (one per card per page view)
-- `promo_click` on each click
-
-Both carry `id`, `slot` and `site` as props. Add them as custom event goals in Plausible to see them. Without Plausible, nothing is sent and nothing breaks.
-
-## Build
-
-```sh
-npm ci
-npm run build                          # uses ./cards.json
-npm run build -- --manifest other.json
-npm run build -- --max-gzip 8192       # default budget: 5120 bytes gzipped
+```text
+cards manifest is invalid:
+  - creatives[0].end_date: unknown field
+  - creatives[0].url: must be an https URL
 ```
 
-Output goes to `dist/`: `p.js`, hashed `assets/`, the demo page `index.html`, and `_headers`.
+| Exit code | Meaning |
+|---|---|
+| `0` | Built. |
+| `1` | Invalid manifest, missing manifest or image, invalid JSON, size budget exceeded, or a bad flag. |
 
-## Deploy
+## How it works
 
-Both hosts read the same `dist/_headers` file, so the cache rules match:
+1. `build/validate.js` checks the manifest and fills defaults. Unknown fields, impossible dates, duplicate ids and non-https links all fail.
+2. `build/build.js` copies local images under content-hashed names, then bundles `src/` with esbuild, inlining the creatives as a constant.
+3. In the browser, `p.js` finds every `[data-promo-slot]`, keeps the live creatives for each slot (slot, dates, sites, tags, not self-promoting, not already on the page), and renders the pick as a plain link card.
 
-- `/p.js`: `public, max-age=300, stale-while-revalidate=86400`. Browsers reuse it for 5 minutes and refresh it in the background after that.
-- `/assets/*`: `public, max-age=31536000, immutable`.
-
-### Netlify
-
-`netlify.toml` sets the build command and the `dist` publish folder. Connect the repo in the Netlify dashboard, or:
-
-```sh
-netlify init
-```
-
-### Cloudflare Workers (static assets)
-
-`wrangler.jsonc` points at `dist`. Connect the repo with Workers Builds and set the build command to `npm run build`, or deploy from your machine:
-
-```sh
-npm run build && npx wrangler deploy
-```
-
-### Cloudflare Pages
-
-Create a Pages project from the repo with build command `npm run build` and output directory `dist`.
-
-Static assets are free on both hosts. Netlify's free plan meters bandwidth, while Cloudflare does not, so Cloudflare is the better choice for high traffic.
-
-## Develop
-
-```sh
-npm test          # vitest
-npm test -- --coverage
-npm run lint
-```
+File and attribute names avoid the word "ad", because ad-block filter lists hide scripts and elements with names like `ads.js` or `ad-slot`.
 
 ## Limits
 
-This is a static system. It cannot stop a campaign at an exact impression count, bill per impression or click, filter bot traffic, or run an auction. Those need a server. The script and `cards.json` format stay the same if you later move the build output behind one.
+- **No hard caps.** It cannot stop a campaign at an exact impression or click count, because nothing counts centrally.
+- **No usage billing.** No per-impression or per-click billing and no bot filtering. Sell flat-rate placements.
+- **Changes need a build.** Editing a creative means a commit and a deploy. Browsers may keep the old `p.js` for up to 5 minutes, and serve it stale while refreshing for up to a day.
+- **Measurement is client-side.** UTM tags always work. View and click events need Plausible on the host page, and ad blockers may stop them.
+- **Site lists match exact host names.** `example.com` does not match `blog.example.com`. A leading `www.` is ignored.
+
+## Documentation
+
+- [Card reference](docs/cards.md): every manifest field, local images, and selling a sponsorship.
+- [Deploy](docs/deploy.md): Netlify, Cloudflare Workers and Cloudflare Pages, and the cache rules.
+- [Measuring](docs/measuring.md): UTM tags and Plausible events.
+
+## Development
+
+```sh
+npm test                 # vitest
+npm test -- --coverage   # with coverage (80% threshold)
+npm run lint             # ESLint
+npm run build            # build dist/
+```
+
+CI runs lint, tests with coverage, and the build on every pull request and every push to `main`.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).
