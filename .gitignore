@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+.planning/
+.wrangler/
+.netlify/
+.DS_Store
