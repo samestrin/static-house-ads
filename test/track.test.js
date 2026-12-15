@@ -29,25 +29,90 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 afterEach(() => {
-  delete window.plausible;
+  for (const k of ['plausible', 'gtag', 'umami', 'fathom', '_paq']) delete window[k];
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
 describe('send', () => {
+  const node = () => document.createElement('a');
+
+  it('fires a bubbling promo:<event> DOM event with the props as detail', () => {
+    const parent = document.createElement('div');
+    const a = node();
+    parent.append(a);
+    const seen = vi.fn();
+    parent.addEventListener('promo:click', (e) => seen(e.detail, e.target));
+    send(a, 'promo_click', PROPS);
+    expect(seen).toHaveBeenCalledWith(PROPS, a);
+  });
+
   it('passes the event to Plausible with props', () => {
-    send('promo_click', PROPS);
+    send(node(), 'promo_click', PROPS);
     expect(window.plausible).toHaveBeenCalledWith('promo_click', { props: PROPS });
   });
-  it('does nothing when Plausible is missing', () => {
-    delete window.plausible;
-    expect(() => send('promo_click', PROPS)).not.toThrow();
+
+  it('passes the event to Google Analytics 4 through gtag', () => {
+    window.gtag = vi.fn();
+    send(node(), 'promo_view', PROPS);
+    expect(window.gtag).toHaveBeenCalledWith('event', 'promo_view', {
+      promo_id: 'house-b',
+      promo_slot: 'sidebar',
+      promo_site: 'site-a.dev',
+    });
   });
-  it('swallows errors thrown by Plausible', () => {
+
+  it('passes the event to Umami', () => {
+    window.umami = { track: vi.fn() };
+    send(node(), 'promo_click', PROPS);
+    expect(window.umami.track).toHaveBeenCalledWith('promo_click', PROPS);
+  });
+
+  it('passes the event to Fathom with the creative id in the name', () => {
+    window.fathom = { trackEvent: vi.fn() };
+    send(node(), 'promo_click', PROPS);
+    expect(window.fathom.trackEvent).toHaveBeenCalledWith('promo_click: house-b');
+  });
+
+  it('passes the event to Matomo', () => {
+    window._paq = { push: vi.fn() };
+    send(node(), 'promo_view', PROPS);
+    expect(window._paq.push).toHaveBeenCalledWith(['trackEvent', 'promo', 'promo_view', 'house-b']);
+  });
+
+  it('sends to every tool on the page', () => {
+    window.gtag = vi.fn();
+    window.umami = { track: vi.fn() };
+    send(node(), 'promo_click', PROPS);
+    expect(window.plausible).toHaveBeenCalledTimes(1);
+    expect(window.gtag).toHaveBeenCalledTimes(1);
+    expect(window.umami.track).toHaveBeenCalledTimes(1);
+  });
+
+  it('does nothing when no tool is on the page', () => {
+    delete window.plausible;
+    expect(() => send(node(), 'promo_click', PROPS)).not.toThrow();
+  });
+
+  it('keeps going when one tool throws', () => {
     window.plausible = () => {
       throw new Error('boom');
     };
-    expect(() => send('promo_click', PROPS)).not.toThrow();
+    window.gtag = vi.fn();
+    const a = node();
+    const seen = vi.fn();
+    a.addEventListener('promo:click', seen);
+    expect(() => send(a, 'promo_click', PROPS)).not.toThrow();
+    expect(window.gtag).toHaveBeenCalledTimes(1);
+    expect(seen).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores tool globals of the wrong shape', () => {
+    window.plausible = 'not a function';
+    window.umami = {};
+    window.fathom = 5;
+    window._paq = null;
+    expect(() => send(node(), 'promo_click', PROPS)).not.toThrow();
   });
 });
 
