@@ -505,3 +505,50 @@ describe('layout', () => {
   });
 });
 
+describe('focus and stable controls', () => {
+  const S2 = { id: 'two', slots: ['sidebar', 'inline'], url: 'https://t.example/', title: 'Two', tags: ['a', 'b'] };
+
+  it('keeps focus on the picked tile, in the same lane, after the board redraws', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [A, S2] }).fetch, now: () => NOW });
+    const inlineTile = $$('.ed-lane')[1].querySelector('.ed-item');
+    inlineTile.focus();
+    inlineTile.click();
+    const active = document.activeElement;
+    expect(active.classList.contains('ed-item')).toBe(true);
+    expect(active.querySelector('.ed-item__id').textContent).toBe('two');
+    expect(active.closest('.ed-lane')).toBe($$('.ed-lane')[1]);
+    expect(active.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('moves focus to the new card after Add card', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [A] }).fetch, now: () => NOW });
+    const add = $('.ed-add');
+    add.focus();
+    add.click();
+    expect(document.activeElement.classList.contains('is-selected')).toBe(true);
+    expect(document.activeElement.querySelector('.ed-item__id').textContent).toBe('new-card');
+  });
+
+  it('keeps focus on a slot toggle, and moves it to the text box after a chip is taken away', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [S2, A] }).fetch, now: () => NOW });
+    const toggle = $$('[data-chips="slots"] .ed-slot')[1];
+    toggle.focus();
+    toggle.click();
+    expect(document.activeElement.classList.contains('ed-slot')).toBe(true);
+    expect(document.activeElement.textContent).toBe('inline');
+    expect(document.activeElement.getAttribute('aria-pressed')).toBe('false');
+    const x = $('[data-chips="tags"] .ed-chip__x[data-value="a"]');
+    x.focus();
+    x.click();
+    expect(document.activeElement).toBe($('[data-chips="tags"] .ed-chips__input'));
+  });
+
+  it('does not redraw the board for an event that changes nothing, so a click on a tile is not lost', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [A, S2] }).fetch, now: () => NOW });
+    type('title', 'Changed');
+    const tile = $$('.ed-item')[1];
+    $('[name="title"]').dispatchEvent(new Event('change', { bubbles: true }));
+    expect($$('.ed-item')[1]).toBe(tile);
+  });
+});
+
