@@ -171,4 +171,22 @@ describe('editor', () => {
     box.dispatchEvent(new Event('change', { bubbles: true }));
     expect($('.ed-preview .shp-card__label').textContent).toBe('Sponsored');
   });
+
+  it('keeps a date the browser cannot read, in a text box, and keeps reporting it', async () => {
+    const server = fakeServer({ version: 1, creatives: [{ ...A, end_at: 'soon' }] });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    const end = $('[name="end_at"]');
+    expect(end.type).toBe('text');
+    expect(end.value).toBe('soon');
+    type('title', 'Changed');
+    expect($('.ed-errors').textContent).toMatch(/end_at: /);
+    expect($('.ed-save').disabled).toBe(true);
+  });
+
+  it('switches the date box back to a date picker for a readable date', async () => {
+    const server = fakeServer({ version: 1, creatives: [{ ...A, end_at: 'soon' }, B] });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    $$('.ed-item')[1].click();
+    expect($('[name="end_at"]').type).toBe('datetime-local');
+  });
 });
