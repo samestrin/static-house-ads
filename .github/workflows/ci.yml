@@ -22,7 +22,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          # No `cache: npm`: gauntlet keeps ~/.npm on its own disk, and the
+          # post-step would upload that whole shared cache (GBs) to GitHub.
       - run: npm ci
       - run: npm run lint
       - run: npm test -- --coverage
