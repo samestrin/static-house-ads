@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
-import { createAdminServer, MAX_BODY_BYTES } from '../admin/server.js';
+import { createAdminServer, startAdminServer, MAX_BODY_BYTES } from '../admin/server.js';
 
 let root;
 let server;
@@ -210,7 +210,26 @@ describe('admin server: files', () => {
     }
   });
 
+  it('serves images with a sandbox policy, so an SVG cannot run script on the editor origin', async () => {
+    await mkdir(path.join(root, 'assets'), { recursive: true });
+    await writeFile(path.join(root, 'assets', 'x.svg'), '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    const res = await request('GET', '/assets/x.svg');
+    expect(res.headers['content-security-policy']).toMatch(/sandbox/);
+    expect(res.headers['content-security-policy']).toMatch(/default-src 'none'/);
+  });
+
   it('returns 404 for a missing asset', async () => {
     expect((await request('GET', '/assets/nope.webp')).status).toBe(404);
+  });
+});
+
+describe('startAdminServer', () => {
+  it('listens on 127.0.0.1 only', async () => {
+    const s = await startAdminServer({ root, port: 0 });
+    try {
+      expect(s.address().address).toBe('127.0.0.1');
+    } finally {
+      await new Promise((r) => s.close(r));
+    }
   });
 });
