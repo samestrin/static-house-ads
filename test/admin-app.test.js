@@ -368,6 +368,17 @@ describe('chips', () => {
     expect((await saved(server))[0].tags).toEqual(['go', 'rust', 'a', 'b']);
   });
 
+  it('keeps focus in the text box while chips are added, so typing can go on', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [T, I] }).fetch, now: () => NOW });
+    const el = entry('tags');
+    el.focus();
+    typeEntry('tags', 'a,');
+    key(typeEntry('tags', 'b'), 'Enter');
+    expect(chips('tags')).toEqual(['go', 'a', 'b']);
+    expect(document.activeElement).toBe(el);
+    expect(entry('tags')).toBe(el);
+  });
+
   it('adds typed text when the box loses focus, so it is not lost on Save', async () => {
     const server = fakeServer({ version: 1, creatives: [T, I] });
     await mount(root, { fetch: server.fetch, now: () => NOW });
