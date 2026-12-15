@@ -90,6 +90,22 @@ describe('renderCard', () => {
     expect(() => renderCard(creative({ url: 'javascript:alert(1)' }), { host: 'h', base: BASE })).toThrow();
     expect(() => renderCard(creative({ url: 'http://site-b.dev/' }), { host: 'h', base: BASE })).toThrow();
   });
+  it('refuses a plain http image from another origin', () => {
+    expect(() =>
+      renderCard(creative({ image: 'http://cdn.example/a.webp' }), { host: 'h', base: BASE }),
+    ).toThrow();
+  });
+  it('allows an http image only on the same origin as an http script (local preview)', () => {
+    const a = renderCard(creative({ image: 'assets/b.webp' }), { host: 'h', base: 'http://127.0.0.1:4400/' });
+    expect(a.querySelector('img').src).toBe('http://127.0.0.1:4400/assets/b.webp');
+  });
+  it('leaves out a local image when the script URL is unknown, and still renders', () => {
+    const a = renderCard(creative({ image: 'assets/b.webp' }), { host: 'h', base: null });
+    expect(a.querySelector('img')).toBeNull();
+    expect(a.querySelector('.shp-card__title').textContent).toBe('Site B');
+    const b = renderCard(creative({ image: 'https://cdn.example/a.webp' }), { host: 'h', base: null });
+    expect(b.querySelector('img').src).toBe('https://cdn.example/a.webp');
+  });
   it('refuses an image that is not http(s)', () => {
     expect(() =>
       renderCard(creative({ image: 'javascript:alert(1)' }), { host: 'h', base: BASE }),

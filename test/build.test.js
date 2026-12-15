@@ -22,9 +22,15 @@ afterEach(async () => {
 const exists = (p) => access(p).then(() => true, () => false);
 
 describe('build', () => {
-  it('writes one p.js with the creatives inlined, plus the public files', async () => {
+  it('leaves the demo page out of a normal build', async () => {
     await writeFile(path.join(root, 'cards.json'), manifest([HOUSE]));
-    const result = await build({ root });
+    await build({ root });
+    expect((await readdir(out())).sort()).toEqual(['_headers', 'p.js']);
+  });
+
+  it('writes one p.js with the creatives inlined, plus the public files and the demo page with demo', async () => {
+    await writeFile(path.join(root, 'cards.json'), manifest([HOUSE]));
+    const result = await build({ root, demo: true });
     expect(result.creatives).toBe(1);
     const js = await readFile(path.join(out(), 'p.js'), 'utf8');
     expect(js).toContain('house-b');

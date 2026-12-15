@@ -20,6 +20,11 @@ describe('host configs', () => {
     expect(cfg.main).toBeUndefined();
   });
 
+  it('Cloudflare builds before every deploy, so it never uploads an old build', async () => {
+    const cfg = JSON.parse(await read('wrangler.jsonc'));
+    expect(cfg.build.command).toBe('npm run build');
+  });
+
   it('one _headers file sets the cache rules for both hosts', async () => {
     const headers = await read('public/_headers');
     expect(headers).toMatch(
