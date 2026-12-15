@@ -417,3 +417,21 @@ describe('chips', () => {
   });
 });
 
+describe('runs sentence and sponsored switch', () => {
+  it('shows when the selected card runs and updates it as dates change', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW, timeZone: 'UTC' });
+    expect($('.ed-flight').textContent).toBe('Always on - live');
+    $$('.ed-item')[1].click();
+    expect($('.ed-flight').textContent).toBe('Runs until Jan 1, 2027, 12:00 AM UTC - expired');
+    type('end_at', 'nope');
+    expect($('.ed-flight').textContent).toBe('End date is not readable');
+  });
+
+  it('shows Sponsored as a switch on the same checkbox', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    const box = $('[name="sponsored"]');
+    expect(box.type).toBe('checkbox');
+    expect(box.getAttribute('role')).toBe('switch');
+  });
+});
+

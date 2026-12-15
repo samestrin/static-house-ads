@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toForm, fromForm, status, groupErrors, newCreative, copyCreative, uniqueId } from '../admin/model.js';
+import { toForm, fromForm, status, groupErrors, newCreative, copyCreative, uniqueId, flightText } from '../admin/model.js';
 
 const FULL = {
   id: 'sponsor-acme-q1',
@@ -172,3 +172,31 @@ describe('newCreative / copyCreative / uniqueId', () => {
     expect(FULL.slots).toEqual(['sidebar', 'inline']);
   });
 });
+
+describe('flightText', () => {
+  const NOW = Date.parse('2027-01-15T00:00:00Z');
+  const UTC = { timeZone: 'UTC' };
+  const f = (o) => flightText({ id: 'a', ...o }, NOW, UTC);
+
+  it('says when the card runs, in the given time zone, with its status', () => {
+    expect(f({ start_at: '2027-02-01T00:00:00Z', end_at: '2027-03-01T00:00:00Z' })).toBe(
+      'Runs Feb 1, 2027, 12:00 AM UTC to Mar 1, 2027, 12:00 AM UTC - scheduled',
+    );
+    expect(f({ start_at: '2027-01-01T00:00:00Z' })).toBe('Runs from Jan 1, 2027, 12:00 AM UTC with no end - live');
+    expect(f({ end_at: '2027-01-10T12:30:00Z' })).toBe('Runs until Jan 10, 2027, 12:30 PM UTC - expired');
+    expect(f({})).toBe('Always on - live');
+  });
+
+  it('shows the time in another zone, with the zone name', () => {
+    expect(flightText({ start_at: '2027-01-01T08:00:00Z' }, NOW, { timeZone: 'America/Los_Angeles' })).toBe(
+      'Runs from Jan 1, 2027, 12:00 AM PST with no end - live',
+    );
+  });
+
+  it('says plainly when a date cannot be read, or the end is not after the start', () => {
+    expect(f({ start_at: 'soon' })).toBe('Start date is not readable');
+    expect(f({ end_at: 'later' })).toBe('End date is not readable');
+    expect(f({ start_at: '2027-02-01T00:00:00Z', end_at: '2027-02-01T00:00:00Z' })).toBe('Ends before it starts');
+  });
+});
+
