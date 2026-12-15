@@ -1,0 +1,174 @@
+// @vitest-environment happy-dom
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { mount } from '../admin/app.js';
+
+const NOW = Date.parse('2027-01-15T00:00:00Z');
+const A = { id: 'house-a', slots: ['sidebar'], url: 'https://a.example/', title: 'Site A', body: 'About A' };
+const B = { id: 'old-promo', slots: ['sidebar'], url: 'https://b.example/', title: 'Old', end_at: '2027-01-01T00:00:00Z' };
+
+function fakeServer(manifest = { version: 1, creatives: [A, B] }, { saveStatus = 200, saveBody } = {}) {
+  const calls = [];
+  const fetch = vi.fn(async (url, opts = {}) => {
+    calls.push({ url, ...opts });
+    if (!opts.method || opts.method === 'GET') {
+      return new Response(JSON.stringify(manifest), { status: 200 });
+    }
+    return new Response(JSON.stringify(saveBody ?? { ok: true, creatives: JSON.parse(opts.body).creatives.length }), {
+      status: saveStatus,
+    });
+  });
+  return { fetch, calls };
+}
+
+let root;
+const $ = (sel) => root.querySelector(sel);
+const $$ = (sel) => [...root.querySelectorAll(sel)];
+
+function type(name, value) {
+  const input = $(`[name="${name}"]`);
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '<div id="root"></div>';
+  root = document.getElementById('root');
+});
+
+describe('editor', () => {
+  it('lists every card with its title and status', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    const items = $$('.ed-item');
+    expect(items.map((i) => i.querySelector('.ed-item__id').textContent)).toEqual(['house-a', 'old-promo']);
+    expect(items.map((i) => i.querySelector('.ed-status').textContent)).toEqual(['live', 'expired']);
+  });
+
+  it('opens the first card in the form', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    expect($('[name="id"]').value).toBe('house-a');
+    expect($('[name="slots"]').value).toBe('sidebar');
+  });
+
+  it('updates the preview as you type, with the real card markup', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    expect($('.ed-preview .shp-card__title').textContent).toBe('Site A');
+    type('title', 'Site A, renamed');
+    expect($('.ed-preview .shp-card__title').textContent).toBe('Site A, renamed');
+    expect($('.ed-item.is-selected .ed-item__title').textContent).toBe('Site A, renamed');
+  });
+
+  it('renders typed markup as text, never as HTML', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    type('title', '<img src=x onerror=alert(1)>');
+    expect(root.querySelectorAll('img')).toHaveLength(0);
+    expect($('.ed-item.is-selected .ed-item__title').textContent).toBe('<img src=x onerror=alert(1)>');
+  });
+
+  it('shows errors as you type and blocks Save while there are any', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    type('url', 'http://a.example/');
+    expect($('.ed-errors').textContent).toMatch(/url: must be an https URL/);
+    expect($('.ed-item.is-selected .ed-item__errors').textContent).toBe('1');
+    expect($('.ed-preview').textContent).toMatch(/Fix the errors/);
+    expect($('.ed-save').disabled).toBe(true);
+    type('url', 'https://a.example/');
+    expect($('.ed-errors').textContent).toBe('');
+    expect($('.ed-save').disabled).toBe(false);
+  });
+
+  it('saves the whole manifest with only the fields you filled', async () => {
+    const server = fakeServer();
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    type('weight', '3');
+    $('.ed-save').click();
+    await vi.waitFor(() => expect(server.calls.some((c) => c.method === 'PUT')).toBe(true));
+    const put = server.calls.find((c) => c.method === 'PUT');
+    expect(put.url).toBe('/api/cards');
+    expect(put.headers['content-type']).toBe('application/json');
+    const sent = JSON.parse(put.body);
+    expect(sent.creatives[0]).toEqual({ ...A, weight: 3 });
+    expect(sent.creatives[1]).toEqual(B);
+    await vi.waitFor(() => expect($('.ed-message').textContent).toMatch(/Saved 2 cards/));
+  });
+
+  it('marks unsaved changes and clears the mark after a save', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    expect($('.ed-dirty').hidden).toBe(true);
+    type('title', 'Changed');
+    expect($('.ed-dirty').hidden).toBe(false);
+    $('.ed-save').click();
+    await vi.waitFor(() => expect($('.ed-dirty').hidden).toBe(true));
+  });
+
+  it('shows the server errors when a save is refused', async () => {
+    const server = fakeServer(undefined, { saveStatus: 422, saveBody: { errors: ['creatives[0].url: must be an https URL'] } });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    type('title', 'Changed');
+    $('.ed-save').click();
+    await vi.waitFor(() => expect($('.ed-message').textContent).toMatch(/Not saved.*must be an https URL/));
+    expect($('.ed-dirty').hidden).toBe(false);
+  });
+
+  it('adds a new card with a unique id and selects it', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    $('.ed-add').click();
+    expect($$('.ed-item')).toHaveLength(3);
+    expect($('[name="id"]').value).toBe('new-card');
+    expect($('.ed-item.is-selected .ed-item__id').textContent).toBe('new-card');
+  });
+
+  it('copies the selected card under a new id', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    $('.ed-copy').click();
+    expect($$('.ed-item')).toHaveLength(3);
+    expect($('[name="id"]').value).toBe('house-a-copy');
+    expect($('[name="title"]').value).toBe('Site A');
+  });
+
+  it('deletes only after a second click', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    $('.ed-delete').click();
+    expect($$('.ed-item')).toHaveLength(2);
+    expect($('.ed-delete').textContent).toMatch(/again/);
+    $('.ed-delete').click();
+    expect($$('.ed-item').map((i) => i.querySelector('.ed-item__id').textContent)).toEqual(['old-promo']);
+    expect($('[name="id"]').value).toBe('old-promo');
+  });
+
+  it('resets the delete confirmation when another card is selected', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    $('.ed-delete').click();
+    $$('.ed-item')[1].click();
+    $('.ed-delete').click();
+    expect($$('.ed-item')).toHaveLength(2);
+  });
+
+  it('selects a card from the list', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    $$('.ed-item')[1].click();
+    expect($('[name="id"]').value).toBe('old-promo');
+  });
+
+  it('shows an empty state when there are no cards', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [] }).fetch, now: () => NOW });
+    expect($('.ed-form').hidden).toBe(true);
+    expect($('.ed-empty').hidden).toBe(false);
+    $('.ed-add').click();
+    expect($('.ed-form').hidden).toBe(false);
+  });
+
+  it('shows a load error instead of a blank page', async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ errors: ['cards.json is not valid JSON'] }), { status: 500 }));
+    await mount(root, { fetch, now: () => NOW });
+    expect($('.ed-message').textContent).toMatch(/Could not load.*not valid JSON/);
+  });
+
+  it('tracks the sponsored checkbox', async () => {
+    const server = fakeServer();
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    const box = $('[name="sponsored"]');
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    expect($('.ed-preview .shp-card__label').textContent).toBe('Sponsored');
+  });
+});
