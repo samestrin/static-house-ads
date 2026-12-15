@@ -5,7 +5,7 @@ import http from 'node:http';
 import { readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { validateManifest, ManifestError } from '../build/validate.js';
 
 const PKG = fileURLToPath(new URL('..', import.meta.url));
@@ -88,6 +88,18 @@ async function writeAtomic(file, text) {
   }
 }
 
+// Fingerprint of the file on disk; a missing file has its own fixed tag.
+const etagOf = (text) => (text === null ? '"none"' : `"${createHash('sha256').update(text).digest('hex').slice(0, 32)}"`);
+
+async function readManifestText(file) {
+  try {
+    return await readFile(file, 'utf8');
+  } catch (e) {
+    if (e.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
 async function serveFile(res, file, extra) {
   let data;
   try {
@@ -123,19 +135,13 @@ export function createAdminServer({ root = process.cwd(), manifest = 'cards.json
 
       if (pathname === '/api/cards') {
         if (req.method === 'GET') {
-          let text;
+          const text = await readManifestText(manifestFile);
           try {
-            text = await readFile(manifestFile, 'utf8');
-          } catch (e) {
-            if (e.code !== 'ENOENT') throw e;
-            text = EMPTY;
-          }
-          try {
-            JSON.parse(text);
+            JSON.parse(text ?? EMPTY);
           } catch (e) {
             return fail(res, 500, `${manifest} is not valid JSON: ${e.message}`);
           }
-          return send(res, 200, text);
+          return send(res, 200, text ?? EMPTY, undefined, { etag: etagOf(text) });
         }
         if (req.method !== 'PUT') return fail(res, 405, 'method not allowed');
         if (!hosts.map((h) => `http://${h}`).includes(req.headers.origin)) {
@@ -144,6 +150,7 @@ export function createAdminServer({ root = process.cwd(), manifest = 'cards.json
         if (!/^application\/json\b/.test(req.headers['content-type'] || '')) {
           return fail(res, 415, 'content type must be application/json');
         }
+        if (!req.headers['if-match']) return fail(res, 428, 'save refused: missing If-Match header');
         const body = await readBody(req);
         if (body === null) return fail(res, 413, `body over ${MAX_BODY_BYTES} bytes`);
         let data;
@@ -158,8 +165,15 @@ export function createAdminServer({ root = process.cwd(), manifest = 'cards.json
           if (e instanceof ManifestError) return fail(res, 422, ...e.errors);
           throw e;
         }
-        await writeAtomic(manifestFile, JSON.stringify(data, null, 2) + '\n');
-        return send(res, 200, JSON.stringify({ ok: true, creatives: data.creatives.length }));
+        // Refuse to overwrite changes made on disk after the editor read the file.
+        if (req.headers['if-match'] !== etagOf(await readManifestText(manifestFile))) {
+          return fail(res, 409, `${manifest} changed on disk since the editor loaded it`);
+        }
+        const text = JSON.stringify(data, null, 2) + '\n';
+        await writeAtomic(manifestFile, text);
+        return send(res, 200, JSON.stringify({ ok: true, creatives: data.creatives.length }), undefined, {
+          etag: etagOf(text),
+        });
       }
 
       if (req.method !== 'GET' && req.method !== 'HEAD') return fail(res, 405, 'method not allowed');

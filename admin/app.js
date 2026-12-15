@@ -45,7 +45,7 @@ function previewBase() {
 }
 
 export async function mount(root, { fetch = window.fetch.bind(window), now = Date.now } = {}) {
-  const state = { manifest: null, creatives: [], selected: -1, saved: '', confirmDelete: false, saving: false };
+  const state = { manifest: null, creatives: [], selected: -1, saved: '', etag: '', confirmDelete: false, saving: false };
 
   const message = h('p', { class: 'ed-message', role: 'status' });
   const dirty = h('span', { class: 'ed-dirty', text: 'Unsaved changes', hidden: true });
@@ -216,13 +216,22 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     const sent = snapshot();
     const body = JSON.stringify({ ...state.manifest, creatives: state.creatives });
     try {
-      const res = await fetch('/api/cards', { method: 'PUT', headers: { 'content-type': 'application/json' }, body });
+      const res = await fetch('/api/cards', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'if-match': state.etag },
+        body,
+      });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         state.saved = sent;
+        state.etag = res.headers.get('etag') || state.etag;
         message.textContent = `Saved ${data.creatives} cards to the manifest. Commit and push it to publish.`;
       } else {
-        message.textContent = `Not saved: ${(data.errors || [res.statusText]).join('; ')}`;
+        const why = (data.errors || [res.statusText]).join('; ');
+        message.textContent =
+          res.status === 409
+            ? `Not saved: ${why}. Reload the page to load the new file; your edits here will be lost, so copy anything you need first.`
+            : `Not saved: ${why}`;
       }
     } catch (e) {
       message.textContent = `Not saved: ${e.message}`;
@@ -237,6 +246,7 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     const data = await res.json();
     if (!res.ok) throw new Error((data.errors || [res.statusText]).join('; '));
     state.manifest = data;
+    state.etag = res.headers.get('etag') || '';
     state.creatives = Array.isArray(data.creatives) ? data.creatives : [];
     state.saved = snapshot();
     select(state.creatives.length ? 0 : -1);

@@ -143,13 +143,13 @@ describe('admin server: cards API', () => {
   });
 
   it('refuses an invalid manifest with every error and writes nothing', async () => {
-    await writeFile(path.join(root, 'cards.json'), 'OLD');
+    await writeFile(path.join(root, 'cards.json'), '{"version":1,"creatives":[]}');
     const bad = { version: 1, creatives: [{ id: 'a', slots: ['sidebar'], url: 'http://a.example/', title: 'A', weight: 0 }] };
     const res = await put(bad);
     expect(res.status).toBe(422);
     const { errors } = JSON.parse(res.text);
     expect(errors).toHaveLength(2);
-    expect(await readFile(path.join(root, 'cards.json'), 'utf8')).toBe('OLD');
+    expect(await readFile(path.join(root, 'cards.json'), 'utf8')).toBe('{"version":1,"creatives":[]}');
   });
 
   it('refuses a save when the file changed on disk after it was read', async () => {
