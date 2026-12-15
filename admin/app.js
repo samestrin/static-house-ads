@@ -106,8 +106,17 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     const values = toForm(c);
     for (const f of FIELDS) {
       const el = form.elements.namedItem(f.name);
-      if (f.type === 'checkbox') el.checked = values[f.name];
-      else el.value = values[f.name];
+      if (f.type === 'checkbox') {
+        el.checked = values[f.name];
+        continue;
+      }
+      if (f.type === 'datetime-local') {
+        // A date picker blanks a value it cannot read, which would drop the
+        // date on the next edit. Show such a value as text so it survives.
+        const raw = values[f.name];
+        el.type = raw && Number.isNaN(Date.parse(raw)) ? 'text' : 'datetime-local';
+      }
+      el.value = values[f.name];
     }
   }
 
