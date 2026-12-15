@@ -118,6 +118,35 @@ describe('editor', () => {
     expect($('.ed-dirty').hidden).toBe(false);
   });
 
+  it('sends the ETag it loaded with, then the one each save returns', async () => {
+    const puts = [];
+    const fetch = vi.fn(async (url, opts = {}) => {
+      if (!opts.method) return new Response(JSON.stringify({ version: 1, creatives: [A] }), { headers: { etag: '"v1"' } });
+      puts.push(opts.headers['if-match']);
+      return new Response(JSON.stringify({ ok: true, creatives: 1 }), { headers: { etag: `"v${puts.length + 1}"` } });
+    });
+    await mount(root, { fetch, now: () => NOW });
+    type('title', 'One');
+    $('.ed-save').click();
+    await vi.waitFor(() => expect(puts).toHaveLength(1));
+    await vi.waitFor(() => expect($('.ed-save').disabled).toBe(false));
+    type('title', 'Two');
+    $('.ed-save').click();
+    await vi.waitFor(() => expect(puts).toEqual(['"v1"', '"v2"']));
+  });
+
+  it('explains a save refused because the file changed on disk', async () => {
+    const server = fakeServer(undefined, {
+      saveStatus: 409,
+      saveBody: { errors: ['the manifest changed on disk since the editor loaded it'] },
+    });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    type('title', 'Changed');
+    $('.ed-save').click();
+    await vi.waitFor(() => expect($('.ed-message').textContent).toMatch(/changed on disk.*Reload/));
+    expect($('.ed-dirty').hidden).toBe(false);
+  });
+
   it('shows the server errors when a save is refused', async () => {
     const server = fakeServer(undefined, { saveStatus: 422, saveBody: { errors: ['creatives[0].url: must be an https URL'] } });
     await mount(root, { fetch: server.fetch, now: () => NOW });

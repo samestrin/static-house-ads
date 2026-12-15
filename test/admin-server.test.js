@@ -20,7 +20,9 @@ function request(method, urlPath, { body, headers = {} } = {}) {
         port,
         method,
         path: urlPath,
-        headers: { host: `127.0.0.1:${port}`, ...headers },
+        headers: Object.fromEntries(
+          Object.entries({ host: `127.0.0.1:${port}`, ...headers }).filter(([, v]) => v !== undefined),
+        ),
       },
       (res) => {
         const chunks = [];
@@ -34,11 +36,14 @@ function request(method, urlPath, { body, headers = {} } = {}) {
   });
 }
 
-const put = (body, headers = {}) =>
-  request('PUT', '/api/cards', {
+// Saves like the editor does: read the file's ETag first, then send it as If-Match.
+const put = async (body, headers = {}) => {
+  const etag = (await request('GET', '/api/cards')).headers.etag;
+  return request('PUT', '/api/cards', {
     body: typeof body === 'string' ? body : JSON.stringify(body),
-    headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}`, ...headers },
+    headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}`, 'if-match': etag, ...headers },
   });
+};
 
 beforeEach(async () => {
   root = await mkdtemp(path.join(tmpdir(), 'shp-admin-'));
@@ -145,6 +150,34 @@ describe('admin server: cards API', () => {
     const { errors } = JSON.parse(res.text);
     expect(errors).toHaveLength(2);
     expect(await readFile(path.join(root, 'cards.json'), 'utf8')).toBe('OLD');
+  });
+
+  it('refuses a save when the file changed on disk after it was read', async () => {
+    await writeFile(path.join(root, 'cards.json'), '{"version":1,"creatives":[]}');
+    const etag = (await request('GET', '/api/cards')).headers.etag;
+    await writeFile(path.join(root, 'cards.json'), '{"version":1,"creatives":[],"x":1}');
+    const res = await put(VALID, { 'if-match': etag });
+    expect(res.status).toBe(409);
+    expect(JSON.parse(res.text).errors[0]).toMatch(/changed on disk/);
+    expect(await readFile(path.join(root, 'cards.json'), 'utf8')).toBe('{"version":1,"creatives":[],"x":1}');
+  });
+
+  it('refuses a save with no If-Match header', async () => {
+    const res = await put(VALID, { 'if-match': undefined });
+    expect(res.status).toBe(428);
+  });
+
+  it('returns the new ETag after a save, so the next save works', async () => {
+    const res = await put(VALID);
+    const again = await request('PUT', '/api/cards', {
+      body: JSON.stringify(VALID),
+      headers: { 'content-type': 'application/json', origin: `http://127.0.0.1:${port}`, 'if-match': res.headers.etag },
+    });
+    expect(again.status).toBe(200);
+  });
+
+  it('accepts a first save when the file does not exist yet', async () => {
+    expect((await put(VALID)).status).toBe(200);
   });
 
   it('refuses a body that is not valid JSON', async () => {
