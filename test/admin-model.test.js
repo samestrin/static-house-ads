@@ -1,0 +1,124 @@
+import { describe, it, expect } from 'vitest';
+import { toForm, fromForm, status, groupErrors, newCreative, copyCreative, uniqueId } from '../admin/model.js';
+
+const FULL = {
+  id: 'sponsor-acme-q1',
+  tier: 1,
+  weight: 50,
+  slots: ['sidebar', 'inline'],
+  include_sites: ['site-a.dev', 'site-b.dev'],
+  exclude_sites: ['site-c.dev'],
+  tags: ['security', 'devtools'],
+  start_at: '2027-01-01T00:00:00Z',
+  end_at: '2027-02-01T12:30:15Z',
+  url: 'https://acme.example',
+  title: 'Acme Security',
+  body: 'Automated dependency auditing.',
+  cta: 'Try free',
+  image: 'assets/acme.webp',
+  image_alt: 'Acme logo',
+  sponsored: true,
+};
+
+const sameInstant = (a, b) => expect(Date.parse(a)).toBe(Date.parse(b));
+
+describe('toForm / fromForm', () => {
+  it('round-trips every field', () => {
+    const back = fromForm(toForm(FULL), FULL);
+    const { start_at, end_at, ...rest } = back;
+    const { start_at: s0, end_at: e0, ...rest0 } = FULL;
+    expect(rest).toEqual(rest0);
+    sameInstant(start_at, s0);
+    sameInstant(end_at, e0);
+  });
+
+  it('shows lists as comma-separated text and numbers as text', () => {
+    const f = toForm(FULL);
+    expect(f.slots).toBe('sidebar, inline');
+    expect(f.tier).toBe('1');
+    expect(f.sponsored).toBe(true);
+  });
+
+  it('shows dates as local date-time values with seconds', () => {
+    expect(toForm(FULL).start_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+  });
+
+  it('leaves out empty fields instead of writing defaults', () => {
+    const minimal = { id: 'a', slots: ['sidebar'], url: 'https://a.example/', title: 'A' };
+    expect(fromForm(toForm(minimal), minimal)).toEqual(minimal);
+  });
+
+  it('splits lists on commas and spaces and drops blanks', () => {
+    const f = { ...toForm(FULL), tags: ' security,, devtools  cloud ,' };
+    expect(fromForm(f, FULL).tags).toEqual(['security', 'devtools', 'cloud']);
+  });
+
+  it('keeps a non-numeric number field as text, so the checker reports it', () => {
+    expect(fromForm({ ...toForm(FULL), weight: 'lots' }, FULL).weight).toBe('lots');
+  });
+
+  it('trims text fields', () => {
+    expect(fromForm({ ...toForm(FULL), title: '  Acme  ' }, FULL).title).toBe('Acme');
+  });
+
+  it('writes dates as UTC ISO strings without milliseconds', () => {
+    expect(fromForm(toForm(FULL), FULL).start_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  });
+
+  it('keeps fields the form does not know, so nothing is lost silently', () => {
+    const odd = { ...FULL, end_date: '2027-01-01' };
+    expect(fromForm(toForm(odd), odd).end_date).toBe('2027-01-01');
+  });
+
+  it('keeps an unparsable date as typed', () => {
+    const odd = { ...FULL, start_at: 'soon' };
+    expect(toForm(odd).start_at).toBe('soon');
+    expect(fromForm(toForm(odd), odd).start_at).toBe('soon');
+  });
+});
+
+describe('status', () => {
+  const now = Date.parse('2027-01-15T00:00:00Z');
+  it('is live inside the dates or with no dates', () => {
+    expect(status(FULL, now)).toBe('live');
+    expect(status({ ...FULL, start_at: undefined, end_at: undefined }, now)).toBe('live');
+  });
+  it('is scheduled before start_at', () => {
+    expect(status({ ...FULL, start_at: '2027-01-15T00:00:01Z' }, now)).toBe('scheduled');
+  });
+  it('is expired at or after end_at', () => {
+    expect(status({ ...FULL, end_at: '2027-01-15T00:00:00Z' }, now)).toBe('expired');
+  });
+});
+
+describe('groupErrors', () => {
+  it('returns no errors for a valid manifest', () => {
+    expect(groupErrors({ version: 1, creatives: [FULL] })).toEqual({ general: [], byIndex: {} });
+  });
+  it('groups errors by creative, without the index prefix', () => {
+    const bad = { version: 1, creatives: [FULL, { ...FULL, id: 'b', url: 'http://x', weight: 0 }] };
+    const { general, byIndex } = groupErrors(bad);
+    expect(general).toEqual([]);
+    expect(Object.keys(byIndex)).toEqual(['1']);
+    expect(byIndex[1]).toEqual(expect.arrayContaining([expect.stringMatching(/^weight: /), expect.stringMatching(/^url: /)]));
+  });
+  it('keeps manifest-level errors apart', () => {
+    expect(groupErrors({ version: 2, creatives: [] }).general).toEqual(['version: must be 1']);
+  });
+});
+
+describe('newCreative / copyCreative / uniqueId', () => {
+  it('makes a unique id', () => {
+    expect(uniqueId('card', new Set())).toBe('card');
+    expect(uniqueId('card', new Set(['card', 'card-2']))).toBe('card-3');
+  });
+  it('starts a new card with the required fields only', () => {
+    expect(newCreative(new Set(['new-card']))).toEqual({ id: 'new-card-2', slots: ['sidebar'], url: 'https://', title: '' });
+  });
+  it('copies a card under a new id, as a deep copy', () => {
+    const c = copyCreative(FULL, new Set([FULL.id]));
+    expect(c.id).toBe('sponsor-acme-q1-copy');
+    c.slots.push('x');
+    expect(FULL.slots).toEqual(['sidebar', 'inline']);
+  });
+});
