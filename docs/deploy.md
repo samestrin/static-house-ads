@@ -1,6 +1,6 @@
 # Deploy
 
-Every host serves the same `dist/` folder, built by `npm run build`. The build leaves out the demo page. To publish the demo page, for example on a test site, build with `npm run build -- --demo`.
+Every host serves the same `dist/` folder, built by `npm run build`. The build leaves out the demo page. To publish the demo page, for example on a test site, build with `npm run build -- --demo`. The Netlify CLI runs the `netlify.toml` build before it deploys, so deploy a demo build with `netlify deploy --no-build --dir dist`.
 
 ## Cache rules
 

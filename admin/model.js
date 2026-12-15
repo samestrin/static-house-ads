@@ -35,14 +35,32 @@ export function toForm(c) {
 }
 
 // Builds a creative from form values. Empty optional fields are left out, and
-// fields the form does not know are kept from `original`.
-export function fromForm(f, original = {}) {
+// fields the form does not know are kept from `original`. With `touched`, only
+// those fields are read from the form; every other field is copied from
+// `original` exactly, because a browser input can change a value it shows
+// (url boxes strip spaces, number boxes blank what they cannot read).
+export function fromForm(f, original = {}, touched = null) {
   const c = {};
   for (const [k, v] of Object.entries(original)) if (!FORM_FIELDS.includes(k)) c[k] = v;
-  for (const k of ['id', 'url', 'title']) c[k] = String(f[k] ?? '').trim();
+  if (touched) {
+    const built = fromForm(f, original);
+    for (const k of FORM_FIELDS) {
+      if (touched.has(k)) {
+        if (k in built) c[k] = built[k];
+      } else if (k in original) c[k] = original[k];
+    }
+    return Object.fromEntries(Object.entries(c).sort(([a], [b]) => rank(a) - rank(b)));
+  }
+  // An untouched text field keeps its exact text, spaces included. A changed
+  // one is trimmed.
+  const text = (k) => {
+    const raw = String(f[k] ?? '');
+    return typeof original[k] === 'string' && raw === original[k] ? raw : raw.trim();
+  };
+  for (const k of ['id', 'url', 'title']) c[k] = text(k);
   for (const k of ['body', 'cta', 'image', 'image_alt']) {
-    const v = String(f[k] ?? '').trim();
-    if (v) c[k] = v;
+    const v = text(k);
+    if (v.trim()) c[k] = v;
   }
   for (const k of LIST_FIELDS) {
     const v = String(f[k] ?? '').split(/[\s,]+/).filter(Boolean);

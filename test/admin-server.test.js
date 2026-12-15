@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, symlink, lstat, stat, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
@@ -52,6 +52,8 @@ beforeEach(async () => {
   port = server.address().port;
 });
 afterEach(async () => {
+  // Drop connections a test left open on purpose (an unfinished upload).
+  server.closeAllConnections();
   await new Promise((r) => server.close(r));
   await rm(root, { recursive: true, force: true });
 });
@@ -95,6 +97,43 @@ describe('admin server: local only', () => {
   it('refuses a body over the size limit', async () => {
     const res = await put('x'.repeat(MAX_BODY_BYTES + 1));
     expect(res.status).toBe(413);
+  });
+
+  it('refuses at once a save whose Content-Length is over the limit, without reading the body', async () => {
+    const etag = (await request('GET', '/api/cards')).headers.etag;
+    const res = await new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          method: 'PUT',
+          path: '/api/cards',
+          headers: {
+            host: `127.0.0.1:${port}`,
+            origin: `http://127.0.0.1:${port}`,
+            'content-type': 'application/json',
+            'if-match': etag,
+            'content-length': String(MAX_BODY_BYTES + 1),
+          },
+        },
+        (r) => {
+          r.resume();
+          resolve(r.statusCode);
+          req.destroy();
+        },
+      );
+      req.on('error', () => {});
+      // Send only a few bytes and never finish: the answer must not wait for the rest.
+      req.write('{');
+      setTimeout(() => reject(new Error('no answer before the body ended')), 2000);
+    });
+    expect(res).toBe(413);
+  });
+
+  it('stops reading a streamed body once it is over the limit, and writes nothing', async () => {
+    const res = await put('x'.repeat(MAX_BODY_BYTES * 3)).catch((e) => ({ status: 'reset', e }));
+    expect([413, 'reset']).toContain(res.status);
+    expect(await readdir(root)).toEqual([]);
   });
 
   it('sends headers that stop framing and sniffing', async () => {
@@ -234,6 +273,28 @@ describe('admin server: files', () => {
     expect(res.text).toBe('IMG');
   });
 
+  it('does not follow a symlink inside assets/ that points outside it', async () => {
+    await writeFile(path.join(root, 'secret.txt'), 'SECRET');
+    await mkdir(path.join(root, 'assets'), { recursive: true });
+    await symlink(path.join(root, 'secret.txt'), path.join(root, 'assets', 'link.webp'));
+    const res = await request('GET', '/assets/link.webp');
+    expect(res.text).not.toContain('SECRET');
+    expect(res.status).toBe(404);
+  });
+
+  it('still serves images when assets/ itself is a symlink to another folder', async () => {
+    const real = await mkdtemp(path.join(tmpdir(), 'shp-assets-'));
+    try {
+      await writeFile(path.join(real, 'b.webp'), 'IMG');
+      await symlink(real, path.join(root, 'assets'));
+      const res = await request('GET', '/assets/b.webp');
+      expect(res.status).toBe(200);
+      expect(res.text).toBe('IMG');
+    } finally {
+      await rm(real, { recursive: true, force: true });
+    }
+  });
+
   it('never serves a file outside assets/', async () => {
     await writeFile(path.join(root, 'secret.txt'), 'SECRET');
     for (const p of ['/assets/../secret.txt', '/assets/%2e%2e/secret.txt', '/assets/..%2fsecret.txt', '/assets/%2e%2e%2fsecret.txt']) {
@@ -264,5 +325,26 @@ describe('startAdminServer', () => {
     } finally {
       await new Promise((r) => s.close(r));
     }
+  });
+});
+
+describe('admin server: save keeps the file it replaces', () => {
+  it('writes through a symlinked cards.json and keeps the link', async () => {
+    await mkdir(path.join(root, 'real'));
+    await writeFile(path.join(root, 'real', 'cards.json'), JSON.stringify({ version: 1, creatives: [] }));
+    await symlink(path.join('real', 'cards.json'), path.join(root, 'cards.json'));
+    const res = await put(VALID);
+    expect(res.status).toBe(200);
+    expect((await lstat(path.join(root, 'cards.json'))).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(await readFile(path.join(root, 'real', 'cards.json'), 'utf8'))).toEqual(VALID);
+    expect(await readdir(path.join(root, 'real'))).toEqual(['cards.json']);
+  });
+
+  it('keeps the file mode of cards.json', async () => {
+    const file = path.join(root, 'cards.json');
+    await writeFile(file, JSON.stringify({ version: 1, creatives: [] }));
+    await chmod(file, 0o600);
+    expect((await put(VALID)).status).toBe(200);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
   });
 });

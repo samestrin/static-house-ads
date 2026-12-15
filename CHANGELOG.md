@@ -23,3 +23,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - Images must be `https`, or come from the same origin as `p.js`.
 - When a tag manager loads `p.js`, the script finds its own `<script>` tag, so local images still work.
 - `wrangler deploy` builds first, so it never uploads an old `dist/`.
+- The editor keeps untouched text exactly, spaces included, and shows a tier or weight it cannot read as text, so the value is not lost.
+- The editor's save keeps a symlinked `cards.json` as a symlink and keeps its file permissions.
+- The editor refuses an upload over 1 MB without reading the rest, and does not follow a symlink inside `assets/` that points outside it.
