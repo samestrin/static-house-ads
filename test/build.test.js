@@ -61,6 +61,12 @@ describe('build', () => {
     expect(js).toContain(`assets/cards/${files[0]}`);
   });
 
+  it('treats any https image URL as remote, whatever its letter case', async () => {
+    await writeFile(path.join(root, 'cards.json'), manifest([{ ...HOUSE, image: 'HTTPS://cdn.example/a.webp' }]));
+    await build({ root });
+    expect(await exists(path.join(out(), 'assets'))).toBe(false);
+  });
+
   it('fails on a missing image and leaves the old output alone', async () => {
     await mkdir(out());
     await writeFile(path.join(out(), 'p.js'), 'OLD');
