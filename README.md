@@ -31,16 +31,16 @@ Use it as a template: keep your own `cards.json` in your copy, and deploy the co
 ```sh
 npm ci
 npm run build
-npx wrangler dev   # or open dist/index.html through any static server
+npm run demo   # builds with the demo page and serves it at http://127.0.0.1:8000
 ```
 
 Output of `npm run build` with the sample `cards.json`:
 
 ```text
-built /path/to/static-house-ads/dist/p.js: 2 creatives, 4412 bytes, 2011 gzipped
+built /path/to/static-house-ads/dist/p.js: 2 creatives, 5185 bytes, 2344 gzipped
 ```
 
-`dist/` now holds `p.js`, the demo page `index.html`, `_headers`, and any local images under content-hashed names. A live copy of the demo page runs at https://static-house-ads-demo.netlify.app.
+`dist/` now holds `p.js`, `_headers`, and any local images under content-hashed names. The demo page `index.html` is added only by `npm run demo` or `npm run build -- --demo`, so a live promo host serves only the script, the headers and the images. A live copy of the demo page runs at https://static-house-ads-demo.netlify.app.
 
 ## Usage
 
@@ -50,6 +50,8 @@ built /path/to/static-house-ads/dist/p.js: 2 creatives, 4412 bytes, 2011 gzipped
 | `npm run build` | Checks `cards.json` and writes `dist/`. |
 | `npm run build -- --manifest <file>` | Builds from another manifest file. |
 | `npm run build -- --max-gzip <bytes>` | Sets the gzipped size budget for `p.js` (default 5120). |
+| `npm run build -- --demo` | Also writes the demo page `dist/index.html`. |
+| `npm run demo` | Builds with the demo page and serves `dist/` at `http://127.0.0.1:8000`. |
 | `npm test` | Runs the test suite. |
 | `npm run lint` | Runs ESLint. |
 
@@ -84,13 +86,14 @@ Each slot shows one live creative, picked from the lowest `tier` that has one, t
 
 ## Configuration
 
-All configuration is in `cards.json` and the two build flags above. There are no environment variables.
+All configuration is in `cards.json` and the build flags above. There are no environment variables.
 
 | Name | Default | Meaning |
 |---|---|---|
 | `cards.json` | required | The manifest. See [docs/cards.md](docs/cards.md). |
 | `--manifest` | `cards.json` | Manifest path, relative to the working directory. |
 | `--max-gzip` | `5120` | Build fails when gzipped `p.js` is larger. |
+| `--demo` | off | Adds the demo page to `dist/`. Leave it off for a live promo host. |
 | `public/_headers` | see [docs/deploy.md](docs/deploy.md) | Cache rules, read by Netlify and Cloudflare. |
 
 ## Output and exit codes
