@@ -34,7 +34,8 @@ async function readManifest(file) {
 async function hashAssets(root, creatives) {
   const assets = {};
   for (const c of creatives) {
-    if (!c.image || c.image.startsWith('https:') || assets[c.image]) continue;
+    // The gate allows only https URLs or assets/ paths, so assets/ marks a local file.
+    if (!c.image || !c.image.startsWith('assets/') || assets[c.image]) continue;
     let data;
     try {
       data = await readFile(path.join(root, c.image));
