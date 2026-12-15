@@ -34,6 +34,14 @@ describe('build', () => {
     expect(await exists(path.join(out(), 'index.html'))).toBe(true);
   });
 
+  it('never ships the local editor', async () => {
+    await writeFile(path.join(root, 'cards.json'), manifest([HOUSE]));
+    await build({ root });
+    const all = await readdir(out(), { recursive: true });
+    expect(all.filter((f) => /admin|server|model|app\.(js|css)/.test(f))).toEqual([]);
+    expect(await readFile(path.join(out(), 'p.js'), 'utf8')).not.toMatch(/api\/cards/);
+  });
+
   it('produces a script that fills a slot in a real page', async () => {
     await writeFile(path.join(root, 'cards.json'), manifest([HOUSE]));
     await build({ root });

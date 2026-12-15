@@ -1,0 +1,268 @@
+// The editor page. Every value from the manifest is set as text or as an input
+// value, never as HTML.
+import { renderCard } from '../src/render.js';
+import { validateManifest } from '../build/validate.js';
+import { toForm, fromForm, status, groupErrors, newCreative, copyCreative } from './model.js';
+
+const FIELDS = [
+  { name: 'id', label: 'ID', hint: 'Unique. Letters, digits, - and _. Used as the UTM campaign.' },
+  { name: 'title', label: 'Title' },
+  { name: 'body', label: 'Body', kind: 'textarea' },
+  { name: 'cta', label: 'Button text' },
+  { name: 'url', label: 'Link', type: 'url', hint: 'Must start with https://' },
+  { name: 'image', label: 'Image', hint: 'An https URL, or a path under assets/' },
+  { name: 'image_alt', label: 'Image description' },
+  { name: 'slots', label: 'Slots', hint: 'Comma-separated, for example: sidebar, inline' },
+  { name: 'tier', label: 'Tier', type: 'number', hint: 'Lower wins. Default 2.' },
+  { name: 'weight', label: 'Weight', type: 'number', hint: 'Share within the tier. Default 1.' },
+  { name: 'start_at', label: 'Start (your local time)', type: 'datetime-local' },
+  { name: 'end_at', label: 'End (your local time)', type: 'datetime-local' },
+  { name: 'include_sites', label: 'Only on sites', hint: 'Comma-separated host names. Empty means every site.' },
+  { name: 'exclude_sites', label: 'Never on sites' },
+  { name: 'tags', label: 'Tags', hint: 'When set, the slot must share a tag.' },
+  { name: 'sponsored', label: 'Sponsored (adds a label and rel="sponsored")', type: 'checkbox' },
+];
+
+function h(tag, props = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (v === true) el.setAttribute(k, '');
+    else if (v !== false && v !== undefined) el.setAttribute(k, v);
+  }
+  el.append(...children.filter(Boolean));
+  return el;
+}
+
+function previewBase() {
+  try {
+    return new URL('/', location.href).href;
+  } catch {
+    return 'http://localhost/';
+  }
+}
+
+export async function mount(root, { fetch = window.fetch.bind(window), now = Date.now } = {}) {
+  const state = { manifest: null, creatives: [], selected: -1, saved: '', etag: '', confirmDelete: false, saving: false };
+
+  const message = h('p', { class: 'ed-message', role: 'status' });
+  const dirty = h('span', { class: 'ed-dirty', text: 'Unsaved changes', hidden: true });
+  const save = h('button', { class: 'ed-save', type: 'button', text: 'Save', onclick: () => doSave() });
+  const add = h('button', { class: 'ed-add', type: 'button', text: 'Add card', onclick: () => doAdd() });
+  const list = h('ul', { class: 'ed-list' });
+  const errors = h('ul', { class: 'ed-errors' });
+  const preview = h('div', { class: 'ed-preview' });
+  const empty = h('p', { class: 'ed-empty', text: 'No cards yet. Add one to start.', hidden: true });
+  const copy = h('button', { class: 'ed-copy', type: 'button', text: 'Copy', onclick: () => doCopy() });
+  const del = h('button', { class: 'ed-delete', type: 'button', text: 'Delete', onclick: () => doDelete() });
+  const form = h('form', { class: 'ed-form', onsubmit: (e) => e.preventDefault(), oninput: onEdit, onchange: onEdit });
+
+  for (const f of FIELDS) {
+    const id = `ed-f-${f.name}`;
+    const input =
+      f.kind === 'textarea'
+        ? h('textarea', { id, name: f.name, rows: '3' })
+        : h('input', { id, name: f.name, type: f.type || 'text', step: f.type === 'datetime-local' ? '1' : undefined });
+    const hint = f.hint ? h('small', { text: f.hint }) : null;
+    form.append(
+      f.type === 'checkbox'
+        ? h('label', { class: 'ed-field ed-field--check' }, input, h('span', { text: f.label }))
+        : h('div', { class: 'ed-field' }, h('label', { for: id, text: f.label }), input, hint),
+    );
+  }
+  form.append(h('div', { class: 'ed-actions' }, copy, del));
+
+  root.replaceChildren(
+    h('header', { class: 'ed-header' }, h('h1', { text: 'Cards' }), dirty, add, save),
+    message,
+    h(
+      'main',
+      { class: 'ed-main' },
+      h('nav', { class: 'ed-nav' }, list, empty),
+      h('section', { class: 'ed-edit' }, errors, form),
+      h('aside', { class: 'ed-side' }, h('h2', { text: 'Preview' }), preview),
+    ),
+  );
+
+  const snapshot = () => JSON.stringify(state.creatives);
+  const allErrors = () => groupErrors({ ...state.manifest, creatives: state.creatives });
+
+  function readForm() {
+    const values = {};
+    for (const f of FIELDS) {
+      const el = form.elements.namedItem(f.name);
+      values[f.name] = f.type === 'checkbox' ? el.checked : el.value;
+    }
+    return values;
+  }
+
+  function fillForm() {
+    const c = state.creatives[state.selected];
+    form.hidden = !c;
+    empty.hidden = state.creatives.length > 0;
+    if (!c) return;
+    const values = toForm(c);
+    for (const f of FIELDS) {
+      const el = form.elements.namedItem(f.name);
+      if (f.type === 'checkbox') {
+        el.checked = values[f.name];
+        continue;
+      }
+      if (f.type === 'datetime-local') {
+        // A date picker blanks a value it cannot read, which would drop the
+        // date on the next edit. Show such a value as text so it survives.
+        const raw = values[f.name];
+        el.type = raw && Number.isNaN(Date.parse(raw)) ? 'text' : 'datetime-local';
+      }
+      el.value = values[f.name];
+    }
+  }
+
+  function renderList(errs) {
+    list.replaceChildren(
+      ...state.creatives.map((c, i) => {
+        const st = status(c, now());
+        const count = (errs.byIndex[i] || []).length;
+        return h(
+          'li',
+          {
+            class: `ed-item${i === state.selected ? ' is-selected' : ''}`,
+            tabindex: '0',
+            onclick: () => select(i),
+            onkeydown: (e) => (e.key === 'Enter' || e.key === ' ') && select(i),
+          },
+          h('span', { class: 'ed-item__id', text: c.id || '(no id)' }),
+          h('span', { class: 'ed-item__title', text: c.title || '' }),
+          h('span', { class: `ed-status ed-status--${st}`, text: st }),
+          count ? h('span', { class: 'ed-item__errors', title: 'errors', text: String(count) }) : null,
+        );
+      }),
+    );
+  }
+
+  function renderPreview(errs) {
+    const c = state.creatives[state.selected];
+    if (!c) return preview.replaceChildren();
+    if ((errs.byIndex[state.selected] || []).length) {
+      return preview.replaceChildren(h('p', { text: 'Fix the errors to see a preview.' }));
+    }
+    try {
+      const [card] = validateManifest({ version: 1, creatives: [c] });
+      preview.replaceChildren(renderCard(card, { host: 'preview.localhost', base: previewBase() }));
+    } catch (e) {
+      preview.replaceChildren(h('p', { text: `No preview: ${e.message}` }));
+    }
+  }
+
+  function refresh() {
+    const errs = allErrors();
+    renderList(errs);
+    errors.replaceChildren(
+      ...[...errs.general, ...(errs.byIndex[state.selected] || [])].map((m) => h('li', { text: m })),
+    );
+    renderPreview(errs);
+    const hasErrors = errs.general.length > 0 || Object.keys(errs.byIndex).length > 0;
+    save.disabled = hasErrors || state.saving;
+    save.title = hasErrors ? 'Fix every error before saving' : '';
+    dirty.hidden = snapshot() === state.saved;
+    del.textContent = state.confirmDelete ? 'Click again to delete' : 'Delete';
+  }
+
+  function select(i) {
+    state.selected = i;
+    state.confirmDelete = false;
+    fillForm();
+    refresh();
+  }
+
+  function onEdit() {
+    const i = state.selected;
+    if (i < 0) return;
+    state.creatives[i] = fromForm(readForm(), state.creatives[i]);
+    state.confirmDelete = false;
+    refresh();
+  }
+
+  const ids = () => new Set(state.creatives.map((c) => c.id));
+
+  function doAdd() {
+    state.creatives.push(newCreative(ids()));
+    select(state.creatives.length - 1);
+  }
+
+  function doCopy() {
+    const c = state.creatives[state.selected];
+    if (!c) return;
+    state.creatives.splice(state.selected + 1, 0, copyCreative(c, ids()));
+    select(state.selected + 1);
+  }
+
+  function doDelete() {
+    if (state.selected < 0) return;
+    if (!state.confirmDelete) {
+      state.confirmDelete = true;
+      return refresh();
+    }
+    state.creatives.splice(state.selected, 1);
+    select(Math.min(state.selected, state.creatives.length - 1));
+  }
+
+  async function doSave() {
+    state.saving = true;
+    refresh();
+    // Snapshot what is sent: edits typed while the request runs stay unsaved.
+    const sent = snapshot();
+    const body = JSON.stringify({ ...state.manifest, creatives: state.creatives });
+    try {
+      const res = await fetch('/api/cards', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'if-match': state.etag },
+        body,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        state.saved = sent;
+        state.etag = res.headers.get('etag') || state.etag;
+        message.textContent = `Saved ${data.creatives} cards to the manifest. Commit and push it to publish.`;
+      } else {
+        const why = (data.errors || [res.statusText]).join('; ');
+        message.textContent =
+          res.status === 409
+            ? `Not saved: ${why}. Reload the page to load the new file; your edits here will be lost, so copy anything you need first.`
+            : `Not saved: ${why}`;
+      }
+    } catch (e) {
+      message.textContent = `Not saved: ${e.message}`;
+    } finally {
+      state.saving = false;
+      refresh();
+    }
+  }
+
+  try {
+    const res = await fetch('/api/cards');
+    const data = await res.json();
+    if (!res.ok) throw new Error((data.errors || [res.statusText]).join('; '));
+    state.manifest = data;
+    state.etag = res.headers.get('etag') || '';
+    state.creatives = Array.isArray(data.creatives) ? data.creatives : [];
+    state.saved = snapshot();
+    select(state.creatives.length ? 0 : -1);
+  } catch (e) {
+    message.textContent = `Could not load the manifest: ${e.message}`;
+    form.hidden = true;
+  }
+
+  return { isDirty: () => snapshot() !== state.saved };
+}
+
+const el = typeof document !== 'undefined' && document.getElementById('app');
+if (el) {
+  mount(el).then((editor) => {
+    window.addEventListener('beforeunload', (e) => {
+      if (editor.isDirty()) e.preventDefault();
+    });
+  });
+}

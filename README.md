@@ -46,6 +46,7 @@ built /path/to/static-house-ads/dist/p.js: 2 creatives, 4412 bytes, 2011 gzipped
 
 | Command | What it does |
 |---|---|
+| `npm run admin` | Opens a local editor for `cards.json` in your browser. |
 | `npm run build` | Checks `cards.json` and writes `dist/`. |
 | `npm run build -- --manifest <file>` | Builds from another manifest file. |
 | `npm run build -- --max-gzip <bytes>` | Sets the gzipped size budget for `p.js` (default 5120). |
@@ -61,7 +62,7 @@ Add slots to any page, then load the script once:
 <script src="https://promo.example.com/p.js" defer></script>
 ```
 
-Add a creative to `cards.json`:
+Add a creative with the local editor (`npm run admin`, see [docs/editor.md](docs/editor.md)), or edit `cards.json` by hand:
 
 ```json
 {
@@ -119,6 +120,7 @@ File and attribute names avoid the word "ad", because ad-block filter lists hide
 
 - **No hard caps.** It cannot stop a campaign at an exact impression or click count, because nothing counts centrally.
 - **No usage billing.** No per-impression or per-click billing and no bot filtering. Sell flat-rate placements.
+- **The editor is local only.** `npm run admin` runs on your machine and has no login. There is no hosted editor.
 - **Changes need a build.** Editing a creative means a commit and a deploy. Browsers may keep the old `p.js` for up to 5 minutes, and serve it stale while refreshing for up to a day.
 - **Measurement is client-side.** UTM tags always work. View and click events need an analytics tool on the host page (Google Analytics 4, Plausible, Umami, Fathom or Matomo built in, or any tool through a DOM event), and ad blockers may stop them.
 - **Site lists match exact host names.** `example.com` does not match `blog.example.com`. A leading `www.` is ignored.
@@ -126,6 +128,7 @@ File and attribute names avoid the word "ad", because ad-block filter lists hide
 ## Documentation
 
 - [Card reference](docs/cards.md): every manifest field, local images, and selling a sponsorship.
+- [Editor](docs/editor.md): the local `cards.json` editor, what it writes, and why it is safe to run.
 - [Deploy](docs/deploy.md): Netlify, Cloudflare Workers and Cloudflare Pages, and the cache rules.
 - [Measuring](docs/measuring.md): UTM tags, view and click events, and connecting an analytics tool.
 
