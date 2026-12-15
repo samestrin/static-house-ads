@@ -54,6 +54,7 @@ export async function build({
   manifest = 'cards.json',
   outDir = path.join(root, OUT_DIR),
   maxGzip = MAX_GZIP_BYTES,
+  demo = false,
 } = {}) {
   const creatives = validateManifest(await readManifest(path.resolve(root, manifest)));
   const assets = await hashAssets(root, creatives);
@@ -78,7 +79,11 @@ export async function build({
   }
 
   await rm(outDir, { recursive: true, force: true });
-  await cp(path.join(PKG, 'public'), outDir, { recursive: true });
+  // The demo page is for local checks and the demo site, not a live promo host.
+  await cp(path.join(PKG, 'public'), outDir, {
+    recursive: true,
+    filter: (src) => demo || path.relative(path.join(PKG, 'public'), src) !== 'index.html',
+  });
   await writeFile(path.join(outDir, 'p.js'), js);
   for (const { name, data } of Object.values(assets)) {
     await mkdir(path.dirname(path.join(outDir, name)), { recursive: true });

@@ -1,9 +1,10 @@
 // Bundle entry. The build replaces __CREATIVES__ with the validated manifest.
 /* global __CREATIVES__ */
 import { run } from './main.js';
+import { scriptBase } from './base.js';
 
 // Captured now: document.currentScript is only set while this file first runs.
-const base = (document.currentScript && document.currentScript.src) || location.href;
+const base = scriptBase(document);
 
 function go() {
   try {

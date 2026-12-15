@@ -10,6 +10,7 @@
   },
   "scripts": {
     "build": "node build/cli.js",
+    "demo": "npm run build -- --demo && esbuild --servedir=dist --serve=127.0.0.1:8000",
     "admin": "node admin/cli.js",
     "test": "vitest run",
     "lint": "eslint ."

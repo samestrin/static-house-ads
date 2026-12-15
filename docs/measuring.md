@@ -20,8 +20,8 @@ The script sends two events:
 
 | Event | When |
 |---|---|
-| `promo_view` | The card is at least 50% visible for 1 second. Once per card per page view. |
-| `promo_click` | Each click on the card. |
+| `promo_view` | The card is at least 50% visible for 1 second while the tab is visible. Time in a background tab does not count. Once per card per page view. |
+| `promo_click` | Each click on the card. A mouse click is sent when the button goes down, before the page navigates, and also counts a middle click that opens a new tab. A tap or a keyboard click is sent on the click. |
 
 Each event carries the creative `id`, the `slot` name and the host `site`.
 

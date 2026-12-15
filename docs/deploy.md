@@ -1,6 +1,6 @@
 # Deploy
 
-Every host serves the same `dist/` folder, built by `npm run build`.
+Every host serves the same `dist/` folder, built by `npm run build`. The build leaves out the demo page. To publish the demo page, for example on a test site, build with `npm run build -- --demo`.
 
 ## Cache rules
 
@@ -23,13 +23,11 @@ Netlify's free plan meters bandwidth. A promo script is small, but a very busy s
 
 ## Cloudflare Workers (static assets)
 
-`wrangler.jsonc` points at `dist`. Connect the repo with Workers Builds and set the build command to `npm run build`, or deploy from your machine:
+`wrangler.jsonc` points at `dist` and runs `npm run build` before every `wrangler deploy` and `wrangler dev`, so a deploy never uploads an old build. Connect the repo with Workers Builds, or deploy from your machine:
 
 ```sh
-npm run build && npx wrangler deploy
+npx wrangler deploy
 ```
-
-Run the build first: `wrangler deploy` uploads whatever is in `dist/`.
 
 ## Cloudflare Pages
 

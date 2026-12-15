@@ -63,7 +63,7 @@ A slot with no match gets the `hidden` attribute and `display: none`.
 
 ## Local images
 
-Put images in `assets/` and refer to them as `assets/<path>`. The build copies each one as `assets/<name>.<hash>.<ext>`, so hosts can cache images for a year and a changed image shows at once. A missing image fails the build.
+Put images in `assets/` and refer to them as `assets/<path>`. The build copies each one as `assets/<name>.<hash>.<ext>`, so hosts can cache images for a year and a changed image shows at once. A missing image fails the build. A local image needs the URL of `p.js`. If a tag manager loads the script and the script cannot find its own `<script>` tag, the card shows without its local image. Use an `https` image URL if that matters.
 
 ## Card markup
 

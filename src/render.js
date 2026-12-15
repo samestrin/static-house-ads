@@ -20,9 +20,21 @@ function el(tag, className, text) {
 }
 
 function checkedUrl(value, base, protocols) {
-  const u = new URL(value, base);
+  const u = new URL(value, base || undefined);
   if (!protocols.includes(u.protocol)) throw new Error(`blocked URL protocol: ${u.protocol}`);
   return u.href;
+}
+
+// Images must be https, or come from the same origin as p.js (local
+// previews run over http). A relative image needs the script URL; without it
+// the card renders with no image.
+function imageUrl(value, base) {
+  if (!value) return null;
+  if (!base && !/^[a-z][a-z0-9+.-]*:/i.test(value)) return null;
+  const u = new URL(value, base || undefined);
+  if (u.protocol === 'https:') return u.href;
+  if (u.protocol === 'http:' && base && u.origin === new URL(base).origin) return u.href;
+  throw new Error(`blocked image URL: ${u.protocol}//${u.host}`);
 }
 
 export function renderCard(c, { host, base }) {
@@ -31,9 +43,10 @@ export function renderCard(c, { host, base }) {
   a.href = withUtm(href, { source: host, campaign: c.id });
   a.rel = c.sponsored ? 'sponsored noopener' : 'noopener';
 
-  if (c.image) {
+  const src = imageUrl(c.image, base);
+  if (src) {
     const img = el('img', 'shp-card__image');
-    img.src = checkedUrl(c.image, base, ['https:', 'http:']);
+    img.src = src;
     img.alt = c.image_alt || '';
     img.loading = 'lazy';
     img.decoding = 'async';
