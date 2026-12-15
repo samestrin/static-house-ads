@@ -212,12 +212,14 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
   async function doSave() {
     state.saving = true;
     refresh();
+    // Snapshot what is sent: edits typed while the request runs stay unsaved.
+    const sent = snapshot();
     const body = JSON.stringify({ ...state.manifest, creatives: state.creatives });
     try {
       const res = await fetch('/api/cards', { method: 'PUT', headers: { 'content-type': 'application/json' }, body });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        state.saved = snapshot();
+        state.saved = sent;
         message.textContent = `Saved ${data.creatives} cards to the manifest. Commit and push it to publish.`;
       } else {
         message.textContent = `Not saved: ${(data.errors || [res.statusText]).join('; ')}`;
