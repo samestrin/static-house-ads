@@ -86,14 +86,17 @@ Each slot shows one live creative, picked from the lowest `tier` that has one, t
 
 ## Configuration
 
-All configuration is in `cards.json` and the build flags above. There are no environment variables.
+All configuration is in `cards.json` and the flags below. There are no environment variables.
 
 | Name | Default | Meaning |
 |---|---|---|
 | `cards.json` | required | The manifest. See [docs/cards.md](docs/cards.md). |
-| `--manifest` | `cards.json` | Manifest path, relative to the working directory. |
-| `--max-gzip` | `5120` | Build fails when gzipped `p.js` is larger. |
-| `--demo` | off | Adds the demo page to `dist/`. Leave it off for a live promo host. |
+| `npm run build -- --manifest <file>` | `cards.json` | Manifest path, relative to the working directory. |
+| `npm run build -- --max-gzip <bytes>` | `5120` | Build fails when gzipped `p.js` is larger. |
+| `npm run build -- --demo` | off | Adds the demo page to `dist/`. Leave it off for a live promo host. |
+| `npm run admin -- --manifest <file>` | `cards.json` | The manifest the editor opens. A missing file starts empty. |
+| `npm run admin -- --port <n>` | `4400` | The port the editor listens on. |
+| `npm run admin -- --no-open` | off | Starts the editor without opening a browser. |
 | `public/_headers` | see [docs/deploy.md](docs/deploy.md) | Cache rules, read by Netlify and Cloudflare. |
 
 ## Output and exit codes
