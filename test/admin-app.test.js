@@ -236,4 +236,17 @@ describe('editor', () => {
     $$('.ed-item')[1].click();
     expect($('[name="end_at"]').type).toBe('datetime-local');
   });
+
+  it('keeps a tier or weight the browser cannot read, in a text box, and keeps reporting it', async () => {
+    const server = fakeServer({ version: 1, creatives: [{ ...A, weight: 'lots' }, B] });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    const weight = $('[name="weight"]');
+    expect(weight.type).toBe('text');
+    expect(weight.value).toBe('lots');
+    type('title', 'Changed');
+    expect($('.ed-errors').textContent).toMatch(/weight: /);
+    $$('.ed-item')[1].click();
+    expect($('[name="weight"]').type).toBe('number');
+  });
 });
+

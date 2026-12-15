@@ -61,6 +61,20 @@ describe('toForm / fromForm', () => {
     expect(fromForm({ ...toForm(FULL), title: '  Acme  ' }, FULL).title).toBe('Acme');
   });
 
+  it('keeps an untouched text field exactly, spaces included', () => {
+    const spaced = { ...FULL, title: ' Acme ', body: 'Body  ', cta: '\tGo' };
+    const c = fromForm({ ...toForm(spaced), weight: '7' }, spaced);
+    expect(c.title).toBe(' Acme ');
+    expect(c.body).toBe('Body  ');
+    expect(c.cta).toBe('\tGo');
+    expect(c.weight).toBe(7);
+  });
+
+  it('trims a text field once the user changes it', () => {
+    const spaced = { ...FULL, title: ' Acme ' };
+    expect(fromForm({ ...toForm(spaced), title: ' Acme 2 ' }, spaced).title).toBe('Acme 2');
+  });
+
   it('writes dates as UTC ISO strings without milliseconds', () => {
     expect(fromForm(toForm(FULL), FULL).start_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
   });
