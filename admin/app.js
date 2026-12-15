@@ -2,7 +2,8 @@
 // value, never as HTML.
 import { renderCard } from '../src/render.js';
 import { validateManifest } from '../build/validate.js';
-import { toForm, fromForm, status, groupErrors, newCreative, copyCreative } from './model.js';
+import { toForm, fromForm, groupErrors, newCreative, copyCreative } from './model.js';
+import { lanes } from './board.js';
 
 const FIELDS = [
   { name: 'id', label: 'ID', hint: 'Unique. Letters, digits, - and _. Used as the UTM campaign.' },
@@ -50,8 +51,7 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
   const message = h('p', { class: 'ed-message', role: 'status' });
   const dirty = h('span', { class: 'ed-dirty', text: 'Unsaved changes', hidden: true });
   const save = h('button', { class: 'ed-save', type: 'button', text: 'Save', onclick: () => doSave() });
-  const add = h('button', { class: 'ed-add', type: 'button', text: 'Add card', onclick: () => doAdd() });
-  const list = h('ul', { class: 'ed-list' });
+  const board = h('section', { class: 'ed-board', 'aria-label': 'Cards by slot' });
   const errors = h('ul', { class: 'ed-errors' });
   const preview = h('div', { class: 'ed-preview' });
   const empty = h('p', { class: 'ed-empty', text: 'No cards yet. Add one to start.', hidden: true });
@@ -75,12 +75,13 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
   form.append(h('div', { class: 'ed-actions' }, copy, del));
 
   root.replaceChildren(
-    h('header', { class: 'ed-header' }, h('h1', { text: 'Cards' }), dirty, add, save),
+    h('header', { class: 'ed-header' }, h('h1', { text: 'Static House Ads' }), dirty, save),
+    board,
     message,
     h(
       'main',
       { class: 'ed-main' },
-      h('nav', { class: 'ed-nav' }, list, empty),
+      h('nav', { class: 'ed-nav' }, empty),
       h('section', { class: 'ed-edit' }, errors, form),
       h('aside', { class: 'ed-side' }, h('h2', { text: 'Preview' }), preview),
     ),
@@ -124,24 +125,59 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     }
   }
 
-  function renderList(errs) {
-    list.replaceChildren(
-      ...state.creatives.map((c, i) => {
-        const st = status(c, now());
-        const count = (errs.byIndex[i] || []).length;
-        return h(
-          'li',
-          {
-            class: `ed-item${i === state.selected ? ' is-selected' : ''}`,
-            tabindex: '0',
-            onclick: () => select(i),
-            onkeydown: (e) => (e.key === 'Enter' || e.key === ' ') && select(i),
-          },
-          h('span', { class: 'ed-item__id', text: c.id || '(no id)' }),
-          h('span', { class: 'ed-item__title', text: c.title || '' }),
-          h('span', { class: `ed-status ed-status--${st}`, text: st }),
-          count ? h('span', { class: 'ed-item__errors', title: 'errors', text: String(count) }) : null,
-        );
+  function tileTitle(t, slot) {
+    const parts = [];
+    if (t.errors) parts.push(`${t.errors} problem${t.errors > 1 ? 's' : ''}; not shown until fixed.`);
+    else if (t.share > 0) parts.push(`Gets ${Math.round(t.share * 100)}% of ${slot} today.`);
+    else if (t.fallback) parts.push('Fallback: shows only when no higher-tier card can.');
+    else parts.push(t.status === 'scheduled' ? 'Scheduled: not started yet.' : t.status === 'expired' ? 'Expired.' : 'Not shown.');
+    if (t.limited) parts.push('Shows only on pages that match its sites or tags.');
+    return parts.join(' ');
+  }
+
+  function renderTile(t, slot) {
+    const cls = ['ed-item', `ed-item--${t.status}`];
+    if (t.index === state.selected) cls.push('is-selected');
+    if (t.sponsored) cls.push('ed-item--sponsored');
+    if (t.fallback) cls.push('ed-item--fallback');
+    if (t.limited) cls.push('ed-item--limited');
+    if (t.invalid) cls.push('ed-item--invalid');
+    const tile = h(
+      'button',
+      { type: 'button', class: cls.join(' '), title: tileTitle(t, slot ?? 'no slot'), onclick: () => select(t.index) },
+      h('span', { class: 'ed-item__title', text: t.title }),
+      h('span', { class: 'ed-item__id', text: t.id || '(no id)' }),
+      h('span', { class: `ed-status ed-status--${t.status}`, text: t.status }),
+      t.errors ? h('span', { class: 'ed-item__errors', text: String(t.errors) }) : null,
+    );
+    // Set through the CSSOM: the page CSP blocks inline style attributes.
+    if (t.share > 0) tile.style.flexGrow = String(Math.round(t.share * 10000) / 100);
+    return tile;
+  }
+
+  function renderBoard(errs) {
+    const addTile = (large) =>
+      h('button', {
+        type: 'button',
+        class: large ? 'ed-add ed-add--large' : 'ed-add',
+        text: large ? '+ Add your first card' : '+ Add card',
+        onclick: () => doAdd(),
+      });
+    const data = lanes(state.creatives, { now: now(), errorsByIndex: errs.byIndex });
+    if (!data.length) return board.replaceChildren(addTile(true));
+    board.replaceChildren(
+      ...data.map(({ slot, tiles }, i) => {
+        const track = [];
+        let notched = false;
+        for (const t of tiles) {
+          if (t.fallback && !notched) {
+            notched = true;
+            track.push(h('span', { class: 'ed-lane__notch', text: 'fallback' }));
+          }
+          track.push(renderTile(t, slot));
+        }
+        if (i === 0) track.push(addTile(false));
+        return h('div', { class: 'ed-lane' }, h('span', { class: 'ed-lane__name', text: slot ?? '(no slot)' }), ...track);
       }),
     );
   }
@@ -162,7 +198,7 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
 
   function refresh() {
     const errs = allErrors();
-    renderList(errs);
+    renderBoard(errs);
     errors.replaceChildren(
       ...[...errs.general, ...(errs.byIndex[state.selected] || [])].map((m) => h('li', { text: m })),
     );
