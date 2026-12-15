@@ -138,6 +138,10 @@ describe('validateManifest', () => {
     expect(errorsOf(minimal({ start_at: '2027-01-01' }))[0]).toMatch(/start_at: /);
     expect(errorsOf(minimal({ end_at: '2027-01-01T00:00:00' }))[0]).toMatch(/end_at: /);
     expect(errorsOf(minimal({ end_at: '2027-13-45T00:00:00Z' }))[0]).toMatch(/end_at: /);
+    // JavaScript would roll these over into March instead of failing.
+    expect(errorsOf(minimal({ end_at: '2027-02-31T00:00:00Z' }))[0]).toMatch(/end_at: /);
+    expect(errorsOf(minimal({ end_at: '2027-02-29T00:00:00Z' }))[0]).toMatch(/end_at: /);
+    expect(validateManifest(minimal({ end_at: '2028-02-29T00:00:00Z' }))[0].end_at).toBe('2028-02-29T00:00:00Z');
     expect(
       errorsOf(minimal({ start_at: '2027-02-01T00:00:00Z', end_at: '2027-01-01T00:00:00Z' }))[0],
     ).toMatch(/end_at: must be after start_at/);
