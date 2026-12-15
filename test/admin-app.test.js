@@ -488,6 +488,15 @@ describe('layout', () => {
     expect($('.ed-reload').hidden).toBe(false);
   });
 
+  it('hides the saved toast once the user edits again', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    type('title', 'X');
+    $('.ed-save').click();
+    await vi.waitFor(() => expect($('.ed-banner').dataset.tone).toBe('ok'));
+    type('title', 'XY');
+    expect($('.ed-message').textContent).toBe('');
+  });
+
   it('asks a second time before delete, with an armed style', async () => {
     await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
     $('.ed-delete').click();
