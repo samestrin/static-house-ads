@@ -193,7 +193,7 @@ describe('trackView', () => {
     const node = document.createElement('div');
     trackView(node, PROPS);
     const ob = observers[0];
-    expect(ob.opts.threshold).toEqual([0, 0.5]);
+    expect(ob.opts.threshold).toEqual([0, 0.499, 0.5]);
     ob.fire(0.6);
     vi.advanceTimersByTime(999);
     expect(window.plausible).not.toHaveBeenCalled();
@@ -291,5 +291,16 @@ describe('trackView', () => {
     setVisibility('visible', doc);
     vi.advanceTimersByTime(5000);
     expect(window.plausible).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count a unit that slides from just under 50% to well under it', () => {
+    const node = document.createElement('div');
+    trackView(node, PROPS);
+    observers[0].fire(0.6);
+    vi.advanceTimersByTime(500);
+    observers[0].fire(0.4995);
+    observers[0].fire(0.3);
+    vi.advanceTimersByTime(5000);
+    expect(window.plausible).not.toHaveBeenCalled();
   });
 });
