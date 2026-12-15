@@ -13,14 +13,14 @@ const FIELDS = [
   { name: 'url', label: 'Link', type: 'url', hint: 'Must start with https://' },
   { name: 'image', label: 'Image', hint: 'An https URL, or a path under assets/' },
   { name: 'image_alt', label: 'Image description' },
-  { name: 'slots', label: 'Slots', hint: 'Comma-separated, for example: sidebar, inline' },
+  { name: 'slots', label: 'Slots', kind: 'chips', placeholder: 'Add slot', hint: 'Click a slot to turn it on or off, or type a new one.' },
   { name: 'tier', label: 'Tier', type: 'number', hint: 'Lower wins. Default 2.' },
   { name: 'weight', label: 'Weight', type: 'number', hint: 'Share within the tier. Default 1.' },
   { name: 'start_at', label: 'Start (your local time)', type: 'datetime-local' },
   { name: 'end_at', label: 'End (your local time)', type: 'datetime-local' },
-  { name: 'include_sites', label: 'Only on sites', hint: 'Comma-separated host names. Empty means every site.' },
-  { name: 'exclude_sites', label: 'Never on sites' },
-  { name: 'tags', label: 'Tags', hint: 'When set, the slot must share a tag.' },
+  { name: 'include_sites', label: 'Only on sites', kind: 'chips', placeholder: 'Add site', hint: 'Host names. Empty means every site.' },
+  { name: 'exclude_sites', label: 'Never on sites', kind: 'chips', placeholder: 'Add site' },
+  { name: 'tags', label: 'Tags', kind: 'chips', placeholder: 'Add tag', hint: 'When set, the slot must share a tag.' },
   { name: 'sponsored', label: 'Sponsored (adds a label and rel="sponsored")', type: 'checkbox' },
 ];
 
@@ -59,8 +59,96 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
   const del = h('button', { class: 'ed-delete', type: 'button', text: 'Delete', onclick: () => doDelete() });
   const form = h('form', { class: 'ed-form', onsubmit: (e) => e.preventDefault(), oninput: onEdit, onchange: onEdit });
 
+  const splitList = (v) => String(v).split(/[\s,]+/).filter(Boolean);
+  const chipFields = {};
+
+  // A list field: chips (or slot toggles) plus a text box. The value lives in a
+  // hidden input with the field's name, so the form logic reads it like any
+  // other field, and an edit marks only this field as touched.
+  function chipField(f, id) {
+    const hidden = h('input', { type: 'hidden', name: f.name });
+    const entry = h('input', { id, class: 'ed-chips__input', type: 'text', placeholder: f.placeholder, autocomplete: 'off' });
+    const box = h('div', { class: 'ed-chips', 'data-chips': f.name });
+    const items = () => splitList(hidden.value);
+    const set = (list) => {
+      hidden.value = list.join(', ');
+      draw();
+      hidden.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const add = (tokens) => {
+      const cur = items();
+      const next = [...cur];
+      for (const t of tokens) if (!next.includes(t)) next.push(t);
+      if (next.length !== cur.length) set(next);
+    };
+    const commit = () => {
+      const tokens = splitList(entry.value);
+      entry.value = '';
+      add(tokens);
+    };
+    function draw() {
+      const list = items();
+      let parts;
+      if (f.name === 'slots') {
+        const known = [];
+        for (const c of state.creatives) for (const s of Array.isArray(c.slots) ? c.slots : []) if (typeof s === 'string' && !known.includes(s)) known.push(s);
+        for (const s of list) if (!known.includes(s)) known.push(s);
+        parts = known.map((name) => {
+          const on = list.includes(name);
+          return h('button', {
+            type: 'button',
+            class: 'ed-slot',
+            'aria-pressed': String(on),
+            text: name,
+            onclick: () => set(on ? list.filter((x) => x !== name) : [...list, name]),
+          });
+        });
+      } else {
+        parts = list.map((v) =>
+          h(
+            'span',
+            { class: 'ed-chip' },
+            h('span', { class: 'ed-chip__text', text: v }),
+            h('button', {
+              type: 'button',
+              class: 'ed-chip__x',
+              'data-value': v,
+              'aria-label': `Remove ${v}`,
+              text: '×',
+              onclick: () => set(items().filter((x) => x !== v)),
+            }),
+          ),
+        );
+      }
+      box.replaceChildren(...parts, entry);
+    }
+    entry.addEventListener('input', () => {
+      const v = entry.value;
+      if (!/[\s,]/.test(v)) return;
+      const tokens = v.split(/[\s,]+/);
+      const rest = /[\s,]$/.test(v) ? '' : tokens.pop();
+      entry.value = rest;
+      add(tokens.filter(Boolean));
+    });
+    entry.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit();
+      } else if (e.key === 'Backspace' && entry.value === '' && items().length) {
+        set(items().slice(0, -1));
+      }
+    });
+    entry.addEventListener('blur', commit);
+    chipFields[f.name] = draw;
+    return h('div', { class: 'ed-field ed-field--chips' }, h('label', { for: id, text: f.label }), hidden, box, f.hint ? h('small', { text: f.hint }) : null);
+  }
+
   for (const f of FIELDS) {
     const id = `ed-f-${f.name}`;
+    if (f.kind === 'chips') {
+      form.append(chipField(f, id));
+      continue;
+    }
     const input =
       f.kind === 'textarea'
         ? h('textarea', { id, name: f.name, rows: '3' })
@@ -122,6 +210,7 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
         el.type = c[f.name] === undefined || typeof c[f.name] === 'number' ? 'number' : 'text';
       }
       el.value = values[f.name];
+      if (chipFields[f.name]) chipFields[f.name]();
     }
   }
 
