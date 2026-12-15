@@ -19,13 +19,26 @@ function inList(list, host) {
   return list.some((h) => normalizeHost(h) === host);
 }
 
+// Inside the flight dates: start_at inclusive, end_at exclusive.
+export function inFlight(c, now) {
+  if (c.start_at && now < Date.parse(c.start_at)) return false;
+  if (c.end_at && now >= Date.parse(c.end_at)) return false;
+  return true;
+}
+
+// The cards that compete for a slot: those in the lowest tier present.
+export function topPool(live) {
+  if (!live.length) return [];
+  const top = Math.min(...live.map((c) => c.tier));
+  return live.filter((c) => c.tier === top);
+}
+
 // ctx: { slot, host, tags: string[], now: epoch ms, exclude: Set<id> }
 export function isLive(c, ctx) {
   const host = normalizeHost(ctx.host);
   if (ctx.exclude.has(c.id)) return false;
   if (!c.slots.includes(ctx.slot)) return false;
-  if (c.start_at && ctx.now < Date.parse(c.start_at)) return false;
-  if (c.end_at && ctx.now >= Date.parse(c.end_at)) return false;
+  if (!inFlight(c, ctx.now)) return false;
   if (c.include_sites.length && !inList(c.include_sites, host)) return false;
   if (inList(c.exclude_sites, host)) return false;
   const target = hostOf(c.url);
@@ -35,10 +48,8 @@ export function isLive(c, ctx) {
 }
 
 export function pickCreative(creatives, ctx, rng = Math.random) {
-  const live = creatives.filter((c) => isLive(c, ctx));
-  if (!live.length) return null;
-  const top = Math.min(...live.map((c) => c.tier));
-  const pool = live.filter((c) => c.tier === top);
+  const pool = topPool(creatives.filter((c) => isLive(c, ctx)));
+  if (!pool.length) return null;
   const total = pool.reduce((sum, c) => sum + c.weight, 0);
   let r = rng() * total;
   for (const c of pool) {

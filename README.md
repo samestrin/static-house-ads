@@ -46,7 +46,7 @@ built /path/to/static-house-ads/dist/p.js: 2 creatives, 5185 bytes, 2344 gzipped
 
 | Command | What it does |
 |---|---|
-| `npm run admin` | Opens a local editor for `cards.json` in your browser. |
+| `npm run admin` | Opens a local editor for `cards.json` in your browser, with a board that shows each card's share of each slot. |
 | `npm run build` | Checks `cards.json` and writes `dist/`. |
 | `npm run build -- --manifest <file>` | Builds from another manifest file. |
 | `npm run build -- --max-gzip <bytes>` | Sets the gzipped size budget for `p.js` (default 5120). |

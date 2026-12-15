@@ -18,9 +18,13 @@ Pass flags after `--`, for example `npm run admin -- --port 4500`.
 
 ## What you can do
 
-- See every card with its status: `live`, `scheduled` (before `start_at`) or `expired` (at or after `end_at`).
+- See the board: one lane per slot, with a tile for each card in that slot. A card in two slots shows in both lanes.
+- Read each card's share at a glance. A tile's width is the card's share of its slot today, worked out with the same flight-date and tier rules the live script uses. Only cards in the lowest tier present get a share. Cards in a higher tier sit behind a "fallback" mark and show only when no lower-tier card can. Scheduled and expired cards get no share. A card limited to some sites or tags is marked "limited", because its share is only true on pages where it is allowed. Hover a tile for the details.
+- See each card's status by color: coral for `live`, blue for `scheduled` (before `start_at`), grey for `expired` (at or after `end_at`). Sponsored cards are striped, and a badge counts a card's problems.
 - Add, copy and delete cards. Delete asks for a second click.
-- Edit every field in the [card reference](cards.md). Dates are entered in your local time and saved in UTC.
+- Edit every field in the [card reference](cards.md), in four groups: where it shows, when it runs, priority, and what it says.
+- Turn slots on and off with one click, or type a new slot. Sites and tags are chips: type and press Enter or a comma, paste a list, or remove one with its × button.
+- Read when a card runs in one plain sentence under the dates, in your time zone with the zone named, for example "Runs Dec 31, 2026, 4:00 PM PST to Jan 31, 2027, 4:00 PM PST - scheduled". Dates are entered in your local time and saved in UTC, so this sentence is the place to catch a wrong day or zone.
 - Watch a live preview, rendered by the same code the sites use. Local `assets/` images show in it.
 - See every error as you type. They come from the same checker as `npm run build`, and Save stays off until there are none.
 

@@ -17,6 +17,7 @@ const FILES = {
   '/': 'admin/index.html',
   '/admin/app.js': 'admin/app.js',
   '/admin/model.js': 'admin/model.js',
+  '/admin/board.js': 'admin/board.js',
   '/admin/app.css': 'admin/app.css',
   '/src/render.js': 'src/render.js',
   '/src/select.js': 'src/select.js',

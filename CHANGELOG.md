@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - `npm run admin`: a local editor for `cards.json` with live preview, errors as you type, and safe saves. Listens on 127.0.0.1 only and is never deployed.
 - `npm run build -- --demo` writes the demo page. A normal build leaves it out.
+- The editor shows a board: one lane per slot, with tiles sized by each card's share of the slot today, a fallback mark for higher tiers, and status colors. It is titled Static House Ads.
+- The editor uses chips for sites and tags, one-click slot toggles, a Sponsored switch, and a plain sentence that says when a card runs in your time zone.
 - Build gate for `cards.json`: required fields, unknown fields, impossible dates, duplicate ids, https-only links, and a gzipped size budget.
 - One `p.js` with the creatives inlined, and content-hashed local images.
 - Slot selection by slot, flight dates, site lists, tags, tier and weight, with no self-promotion and no repeats on a page.
