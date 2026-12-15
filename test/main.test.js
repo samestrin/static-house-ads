@@ -106,4 +106,13 @@ describe('run', () => {
       props: { id: 'a', slot: 'sidebar', site: 'site-a.dev' },
     });
   });
+
+  it('lets the page listen for promo:click on document', () => {
+    document.body.innerHTML = '<div data-promo-slot="sidebar"></div>';
+    run(opts([creative({ id: 'a' })]));
+    const seen = vi.fn();
+    document.addEventListener('promo:click', (e) => seen(e.detail));
+    document.querySelector('a.shp-card').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(seen).toHaveBeenCalledWith({ id: 'a', slot: 'sidebar', site: 'site-a.dev' });
+  });
 });
