@@ -5,23 +5,30 @@ import { validateManifest } from '../build/validate.js';
 import { toForm, fromForm, groupErrors, newCreative, copyCreative, flightText } from './model.js';
 import { lanes } from './board.js';
 
+const GROUPS = [
+  ['where', 'Where it shows'],
+  ['when', 'When it runs'],
+  ['priority', 'Priority'],
+  ['says', 'What it says'],
+];
+
 const FIELDS = [
-  { name: 'id', label: 'ID', hint: 'Unique. Letters, digits, - and _. Used as the UTM campaign.' },
-  { name: 'title', label: 'Title' },
-  { name: 'body', label: 'Body', kind: 'textarea' },
-  { name: 'cta', label: 'Button text' },
-  { name: 'url', label: 'Link', type: 'url', hint: 'Must start with https://' },
-  { name: 'image', label: 'Image', hint: 'An https URL, or a path under assets/' },
-  { name: 'image_alt', label: 'Image description' },
-  { name: 'slots', label: 'Slots', kind: 'chips', placeholder: 'Add slot', hint: 'Click a slot to turn it on or off, or type a new one.' },
-  { name: 'tier', label: 'Tier', type: 'number', hint: 'Lower wins. Default 2.' },
-  { name: 'weight', label: 'Weight', type: 'number', hint: 'Share within the tier. Default 1.' },
-  { name: 'start_at', label: 'Start (your local time)', type: 'datetime-local' },
-  { name: 'end_at', label: 'End (your local time)', type: 'datetime-local' },
-  { name: 'include_sites', label: 'Only on sites', kind: 'chips', placeholder: 'Add site', hint: 'Host names. Empty means every site.' },
-  { name: 'exclude_sites', label: 'Never on sites', kind: 'chips', placeholder: 'Add site' },
-  { name: 'tags', label: 'Tags', kind: 'chips', placeholder: 'Add tag', hint: 'When set, the slot must share a tag.' },
-  { name: 'sponsored', label: 'Sponsored (adds a label and rel="sponsored")', type: 'checkbox' },
+  { group: 'where', name: 'slots', label: 'Slots', kind: 'chips', placeholder: 'Add slot', hint: 'Click a slot to turn it on or off, or type a new one.' },
+  { group: 'where', name: 'include_sites', label: 'Only on sites', kind: 'chips', placeholder: 'Add site', hint: 'Host names. Empty means every site.' },
+  { group: 'where', name: 'exclude_sites', label: 'Never on sites', kind: 'chips', placeholder: 'Add site' },
+  { group: 'where', name: 'tags', label: 'Tags', kind: 'chips', placeholder: 'Add tag', hint: 'When set, the slot must share a tag.' },
+  { group: 'when', name: 'start_at', label: 'Start (your local time)', type: 'datetime-local' },
+  { group: 'when', name: 'end_at', label: 'End (your local time)', type: 'datetime-local' },
+  { group: 'priority', name: 'tier', label: 'Tier', type: 'number', hint: 'Lower wins. Default 2.' },
+  { group: 'priority', name: 'weight', label: 'Weight', type: 'number', hint: 'Share within the tier. Default 1.' },
+  { group: 'says', name: 'id', label: 'ID', hint: 'Unique. Letters, digits, - and _. Used as the UTM campaign.' },
+  { group: 'says', name: 'url', label: 'Link', type: 'url', hint: 'Must start with https://' },
+  { group: 'says', name: 'title', label: 'Title' },
+  { group: 'says', name: 'body', label: 'Body', kind: 'textarea' },
+  { group: 'says', name: 'cta', label: 'Button text' },
+  { group: 'says', name: 'image', label: 'Image', hint: 'An https URL, or a path under assets/' },
+  { group: 'says', name: 'image_alt', label: 'Image description' },
+  { group: 'says', name: 'sponsored', label: 'Sponsored', hint: 'Adds a Sponsored label and rel="sponsored".', type: 'checkbox' },
 ];
 
 function h(tag, props = {}, ...children) {
@@ -49,15 +56,19 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
   const state = { manifest: null, creatives: [], selected: -1, touched: new Set(), saved: '', etag: '', confirmDelete: false, saving: false };
 
   const message = h('p', { class: 'ed-message', role: 'status' });
+  const reload = h('button', { class: 'ed-reload', type: 'button', text: 'Reload', hidden: true, onclick: () => location.reload() });
+  const banner = h('div', { class: 'ed-banner' }, message, reload);
   const dirty = h('span', { class: 'ed-dirty', text: 'Unsaved changes', hidden: true });
+  const saveHint = h('span', { class: 'ed-save-hint', text: 'Fix the problems first', hidden: true });
+  const ok = h('p', { class: 'ed-ok', text: 'No problems' });
   const save = h('button', { class: 'ed-save', type: 'button', text: 'Save', onclick: () => doSave() });
   const board = h('section', { class: 'ed-board', 'aria-label': 'Cards by slot' });
   const flight = h('p', { class: 'ed-flight', 'aria-live': 'polite' });
   const errors = h('ul', { class: 'ed-errors' });
   const preview = h('div', { class: 'ed-preview' });
   const empty = h('p', { class: 'ed-empty', text: 'No cards yet. Add one to start.', hidden: true });
-  const copy = h('button', { class: 'ed-copy', type: 'button', text: 'Copy', onclick: () => doCopy() });
-  const del = h('button', { class: 'ed-delete', type: 'button', text: 'Delete', onclick: () => doDelete() });
+  const copy = h('button', { class: 'ed-copy', type: 'button', text: 'Copy card', onclick: () => doCopy() });
+  const del = h('button', { class: 'ed-delete', type: 'button', text: 'Delete card', onclick: () => doDelete() });
   const form = h('form', { class: 'ed-form', onsubmit: (e) => e.preventDefault(), oninput: onEdit, onchange: onEdit });
 
   const splitList = (v) => String(v).split(/[\s,]+/).filter(Boolean);
@@ -144,10 +155,17 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     return h('div', { class: 'ed-field ed-field--chips' }, h('label', { for: id, text: f.label }), hidden, box, f.hint ? h('small', { text: f.hint }) : null);
   }
 
+  const groups = {};
+  for (const [key, title] of GROUPS) {
+    groups[key] = h('div', { class: 'ed-group__grid' });
+    form.append(h('section', { class: `ed-group ed-group--${key}` }, h('h3', { text: title }), groups[key]));
+  }
+
   for (const f of FIELDS) {
     const id = `ed-f-${f.name}`;
+    const into = groups[f.group];
     if (f.kind === 'chips') {
-      form.append(chipField(f, id));
+      into.append(chipField(f, id));
       continue;
     }
     const input =
@@ -161,25 +179,44 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
             role: f.type === 'checkbox' ? 'switch' : undefined,
           });
     const hint = f.hint ? h('small', { text: f.hint }) : null;
-    form.append(
+    into.append(
       f.type === 'checkbox'
-        ? h('label', { class: 'ed-field ed-field--check' }, input, h('span', { text: f.label }))
+        ? h('label', { class: 'ed-field ed-field--switch' }, input, h('span', { class: 'ed-switch', 'aria-hidden': 'true' }), h('span', { text: f.label }), hint)
         : h('div', { class: 'ed-field' }, h('label', { for: id, text: f.label }), input, hint),
     );
-    if (f.name === 'end_at') form.append(flight);
+    if (f.name === 'end_at') into.append(flight);
   }
-  form.append(h('div', { class: 'ed-actions' }, copy, del));
 
   root.replaceChildren(
-    h('header', { class: 'ed-header' }, h('h1', { text: 'Static House Ads' }), dirty, save),
-    board,
-    message,
     h(
-      'main',
-      { class: 'ed-main' },
-      h('nav', { class: 'ed-nav' }, empty),
-      h('section', { class: 'ed-edit' }, errors, form),
-      h('aside', { class: 'ed-side' }, h('h2', { text: 'Preview' }), preview),
+      'div',
+      { class: 'ed-app' },
+      h('header', { class: 'ed-header' }, h('h1', { text: 'Static House Ads' }), dirty),
+      board,
+      h(
+        'main',
+        { class: 'ed-sheet' },
+        banner,
+        empty,
+        h(
+          'div',
+          { class: 'ed-sheet__body' },
+          h('section', { class: 'ed-edit' }, form),
+          h(
+            'aside',
+            { class: 'ed-side' },
+            h('h2', { text: 'Preview' }),
+            h(
+              'div',
+              { class: 'ed-sketch' },
+              h('div', { class: 'ed-sketch__page', 'aria-hidden': 'true' }, ...['t', 'l', 'm', 'l', 's', 'l', 'm'].map((k) => h('span', { class: `ed-bar ed-bar--${k}` }))),
+              h('div', { class: 'ed-sketch__slot' }, h('span', { class: 'ed-pin', 'aria-hidden': 'true' }), preview),
+            ),
+            h('div', { class: 'ed-problems' }, h('h2', { text: 'Problems' }), errors, ok),
+          ),
+        ),
+      ),
+      h('div', { class: 'ed-dock' }, copy, del, saveHint, save),
     ),
   );
 
@@ -305,8 +342,11 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     const hasErrors = errs.general.length > 0 || Object.keys(errs.byIndex).length > 0;
     save.disabled = hasErrors || state.saving;
     save.title = hasErrors ? 'Fix every error before saving' : '';
+    saveHint.hidden = !hasErrors;
+    ok.hidden = errors.childElementCount > 0 || state.selected < 0;
     dirty.hidden = snapshot() === state.saved;
-    del.textContent = state.confirmDelete ? 'Click again to delete' : 'Delete';
+    del.textContent = state.confirmDelete ? 'Click again to delete' : 'Delete card';
+    del.classList.toggle('is-armed', state.confirmDelete);
   }
 
   function select(i) {
@@ -351,6 +391,13 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     select(Math.min(state.selected, state.creatives.length - 1));
   }
 
+  // tone: '' (plain), 'ok' (green toast) or 'error' (coral banner).
+  function say(text, tone = '', conflict = false) {
+    message.textContent = text;
+    banner.dataset.tone = tone;
+    reload.hidden = !conflict;
+  }
+
   async function doSave() {
     state.saving = true;
     refresh();
@@ -367,16 +414,17 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
       if (res.ok) {
         state.saved = sent;
         state.etag = res.headers.get('etag') || state.etag;
-        message.textContent = `Saved ${data.creatives} cards to the manifest. Commit and push it to publish.`;
+        say(`Saved ${data.creatives} cards to the manifest. Commit and push it to publish.`, 'ok');
       } else {
         const why = (data.errors || [res.statusText]).join('; ');
-        message.textContent =
-          res.status === 409
-            ? `Not saved: ${why}. Reload the page to load the new file; your edits here will be lost, so copy anything you need first.`
-            : `Not saved: ${why}`;
+        if (res.status === 409) {
+          say(`Not saved: ${why}. Reload the page to load the new file; your edits here will be lost, so copy anything you need first.`, 'error', true);
+        } else {
+          say(`Not saved: ${why}`, 'error');
+        }
       }
     } catch (e) {
-      message.textContent = `Not saved: ${e.message}`;
+      say(`Not saved: ${e.message}`, 'error');
     } finally {
       state.saving = false;
       refresh();
@@ -393,7 +441,7 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     state.saved = snapshot();
     select(state.creatives.length ? 0 : -1);
   } catch (e) {
-    message.textContent = `Could not load the manifest: ${e.message}`;
+    say(`Could not load the manifest: ${e.message}`, 'error');
     form.hidden = true;
   }
 
