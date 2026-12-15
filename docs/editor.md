@@ -34,6 +34,8 @@ Save writes the manifest and nothing else. To publish, commit and push it, and y
 
 The server checks the manifest again before it writes, and refuses a bad one without changing the file.
 
+If the file changed on disk after the editor loaded it (a hand edit, a `git pull`, or a second editor tab), Save is refused and nothing is written. Reload the page to load the new file; edits not yet saved are lost, so copy anything you need first.
+
 ## Safety
 
 The editor is for your own machine. It is never built into `dist/` and never deployed.
