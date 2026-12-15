@@ -116,4 +116,15 @@ describe('fillSlot and collapseSlot', () => {
     expect(slot.hidden).toBe(true);
     expect(slot.children).toHaveLength(0);
   });
+  it('hides an empty slot even when host CSS sets display on it', () => {
+    collapseSlot(slot);
+    expect(slot.style.getPropertyValue('display')).toBe('none');
+    expect(slot.style.getPropertyPriority('display')).toBe('important');
+  });
+  it('shows a filled slot again after an earlier collapse', () => {
+    collapseSlot(slot);
+    fillSlot(slot, renderCard(creative(), { host: 'h', base: BASE }), 'house-b');
+    expect(slot.hidden).toBe(false);
+    expect(slot.style.getPropertyValue('display')).toBe('');
+  });
 });
