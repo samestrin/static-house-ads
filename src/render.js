@@ -50,9 +50,12 @@ export function fillSlot(slot, card, id) {
   slot.replaceChildren(card);
   slot.dataset.promoId = id;
   slot.hidden = false;
+  slot.style.removeProperty('display');
 }
 
+// `hidden` alone loses to any host CSS that sets `display` on the slot.
 export function collapseSlot(slot) {
   slot.replaceChildren();
   slot.hidden = true;
+  slot.style.setProperty('display', 'none', 'important');
 }
