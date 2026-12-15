@@ -1,0 +1,109 @@
+// @vitest-environment happy-dom
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { run } from '../src/main.js';
+
+const BASE = 'https://promo.example.net/p.js';
+const NOW = Date.parse('2027-01-15T00:00:00Z');
+
+function creative(overrides = {}) {
+  return {
+    id: 'c1',
+    tier: 2,
+    weight: 1,
+    slots: ['sidebar'],
+    include_sites: [],
+    exclude_sites: [],
+    tags: [],
+    start_at: null,
+    end_at: null,
+    url: 'https://site-b.dev/',
+    title: 'Site B',
+    body: '',
+    cta: '',
+    image: null,
+    image_alt: '',
+    sponsored: false,
+    ...overrides,
+  };
+}
+
+const opts = (creatives, extra = {}) => ({
+  creatives,
+  doc: document,
+  host: 'site-a.dev',
+  base: BASE,
+  now: NOW,
+  rng: () => 0,
+  ...extra,
+});
+
+beforeEach(() => {
+  window.plausible = vi.fn();
+});
+afterEach(() => {
+  delete window.plausible;
+});
+
+describe('run', () => {
+  it('fills each slot with a matching creative', () => {
+    document.body.innerHTML =
+      '<div data-promo-slot="sidebar"></div><div data-promo-slot="footer"></div>';
+    run(opts([creative({ id: 's' }), creative({ id: 'f', slots: ['footer'] })]));
+    const [side, foot] = document.querySelectorAll('[data-promo-slot]');
+    expect(side.dataset.promoId).toBe('s');
+    expect(foot.dataset.promoId).toBe('f');
+    expect(side.querySelector('.shp-card__title').textContent).toBe('Site B');
+  });
+
+  it('never shows the same creative twice on one page', () => {
+    document.body.innerHTML =
+      '<div data-promo-slot="sidebar"></div><div data-promo-slot="sidebar"></div><div data-promo-slot="sidebar"></div>';
+    run(opts([creative({ id: 'a' }), creative({ id: 'b' })]));
+    const slots = [...document.querySelectorAll('[data-promo-slot]')];
+    expect(slots.map((s) => s.dataset.promoId)).toEqual(['a', 'b', undefined]);
+    expect(slots[2].hidden).toBe(true);
+  });
+
+  it('collapses a slot with no match and leaves the page alone', () => {
+    document.body.innerHTML = '<p id="x">content</p><div data-promo-slot="inline"></div>';
+    run(opts([creative()]));
+    expect(document.querySelector('[data-promo-slot]').hidden).toBe(true);
+    expect(document.getElementById('x').textContent).toBe('content');
+  });
+
+  it('reads page tags from data-tags, case-insensitive, comma or space separated', () => {
+    document.body.innerHTML = '<div data-promo-slot="sidebar" data-tags="Cooking, DevTools"></div>';
+    run(opts([creative({ id: 't', tags: ['devtools'] })]));
+    expect(document.querySelector('[data-promo-slot]').dataset.promoId).toBe('t');
+  });
+
+  it('collapses the slot when a creative cannot render, and keeps going', () => {
+    document.body.innerHTML =
+      '<div data-promo-slot="sidebar"></div><div data-promo-slot="footer"></div>';
+    run(
+      opts([
+        creative({ id: 'bad', image: 'javascript:alert(1)' }),
+        creative({ id: 'ok', slots: ['footer'] }),
+      ]),
+    );
+    const [side, foot] = document.querySelectorAll('[data-promo-slot]');
+    expect(side.hidden).toBe(true);
+    expect(foot.dataset.promoId).toBe('ok');
+  });
+
+  it('does not fill a slot twice when the script loads twice', () => {
+    document.body.innerHTML = '<div data-promo-slot="sidebar"></div>';
+    run(opts([creative({ id: 'a' }), creative({ id: 'b' })]));
+    run(opts([creative({ id: 'a' }), creative({ id: 'b' })]));
+    expect(document.querySelector('[data-promo-slot]').dataset.promoId).toBe('a');
+  });
+
+  it('sends promo_click with id, slot and site', () => {
+    document.body.innerHTML = '<div data-promo-slot="sidebar"></div>';
+    run(opts([creative({ id: 'a' })]));
+    document.querySelector('a.shp-card').dispatchEvent(new MouseEvent('click'));
+    expect(window.plausible).toHaveBeenCalledWith('promo_click', {
+      props: { id: 'a', slot: 'sidebar', site: 'site-a.dev' },
+    });
+  });
+});
