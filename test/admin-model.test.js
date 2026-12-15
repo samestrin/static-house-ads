@@ -70,6 +70,24 @@ describe('toForm / fromForm', () => {
     expect(fromForm(toForm(odd), odd).end_date).toBe('2027-01-01');
   });
 
+  it('keeps an untouched date exactly as it was in the file', () => {
+    // Milliseconds, a +02:00 offset, and a time in the repeated autumn hour
+    // must all survive an edit to another field.
+    const orig = {
+      ...FULL,
+      start_at: '2027-11-07T06:30:00Z',
+      end_at: '2027-12-01T12:30:15.750+02:00',
+    };
+    const back = fromForm({ ...toForm(orig), title: 'Changed' }, orig);
+    expect(back.start_at).toBe('2027-11-07T06:30:00Z');
+    expect(back.end_at).toBe('2027-12-01T12:30:15.750+02:00');
+  });
+
+  it('converts a date only when the user changed it', () => {
+    const f = { ...toForm(FULL), end_at: '2027-03-01T10:00:00' };
+    sameInstant(fromForm(f, FULL).end_at, new Date(2027, 2, 1, 10, 0, 0).toISOString());
+  });
+
   it('keeps an unparsable date as typed', () => {
     const odd = { ...FULL, start_at: 'soon' };
     expect(toForm(odd).start_at).toBe('soon');
