@@ -77,7 +77,7 @@ File and attribute names avoid the word "ad", because ad-block filter lists hide
 | `title` | yes | | Plain text. |
 | `tier` | no | `2` | Whole number, 0 or more. Lower wins. |
 | `weight` | no | `1` | Number above 0. Share of draws within its tier. |
-| `include_sites` | no | `[]` | Bare host names. Empty means every site. `www.` is ignored. |
+| `include_sites` | no | `[]` | Bare host names, matched exactly (`example.com` does not match `blog.example.com`). Empty means every site. `www.` is ignored. |
 | `exclude_sites` | no | `[]` | Bare host names. |
 | `tags` | no | `[]` | When set, the slot's `data-tags` must share at least one tag. |
 | `start_at`, `end_at` | no | none | ISO 8601 with a time zone. `start_at` is inclusive, `end_at` is exclusive. |
