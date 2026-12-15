@@ -366,6 +366,7 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     const i = state.selected;
     if (i < 0) return;
     if (e?.target?.name) state.touched.add(e.target.name);
+    if (banner.dataset.tone === 'ok') say('');
     state.creatives[i] = fromForm(readForm(), state.creatives[i], state.touched);
     state.confirmDelete = false;
     refresh();
