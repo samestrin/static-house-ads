@@ -54,7 +54,11 @@ export function fromForm(f, original = {}) {
   }
   for (const k of DATE_FIELDS) {
     const v = String(f[k] ?? '').trim();
-    if (v) c[k] = fromLocalInput(v);
+    if (!v) continue;
+    // An untouched date keeps its exact text: the local-time round trip would
+    // drop milliseconds and offsets, and can shift a time in the repeated DST hour.
+    const unchanged = original[k] && v === toLocalInput(original[k]);
+    c[k] = unchanged ? original[k] : fromLocalInput(v);
   }
   if (f.sponsored) c.sponsored = true;
   // Field order as in the card reference, then any unknown fields.
