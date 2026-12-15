@@ -440,3 +440,48 @@ describe('runs sentence and sponsored switch', () => {
   });
 });
 
+describe('layout', () => {
+  it('is titled Static House Ads and groups the form', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    expect($('h1').textContent).toBe('Static House Ads');
+    expect($$('.ed-group h3').map((n) => n.textContent)).toEqual(['Where it shows', 'When it runs', 'Priority', 'What it says']);
+    expect($('.ed-group--where [name="slots"]')).not.toBeNull();
+    expect($('.ed-group--when .ed-flight')).not.toBeNull();
+  });
+
+  it('shows No problems, or the problems and a hint on the disabled Save', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    expect($('.ed-ok').hidden).toBe(false);
+    expect($('.ed-save-hint').hidden).toBe(true);
+    type('url', 'http://a.example/');
+    expect($('.ed-ok').hidden).toBe(true);
+    expect($('.ed-save-hint').hidden).toBe(false);
+    expect($('.ed-save').disabled).toBe(true);
+  });
+
+  it('shows a saved toast, and a conflict banner with a Reload button', async () => {
+    const ok = fakeServer();
+    await mount(root, { fetch: ok.fetch, now: () => NOW });
+    type('title', 'X');
+    $('.ed-save').click();
+    await vi.waitFor(() => expect($('.ed-banner').dataset.tone).toBe('ok'));
+    expect($('.ed-reload').hidden).toBe(true);
+
+    document.body.innerHTML = '<div id="root"></div>';
+    root = document.getElementById('root');
+    const conflict = fakeServer(undefined, { saveStatus: 409, saveBody: { errors: ['cards.json changed on disk'] } });
+    await mount(root, { fetch: conflict.fetch, now: () => NOW });
+    type('title', 'Y');
+    $('.ed-save').click();
+    await vi.waitFor(() => expect($('.ed-banner').dataset.tone).toBe('error'));
+    expect($('.ed-reload').hidden).toBe(false);
+  });
+
+  it('asks a second time before delete, with an armed style', async () => {
+    await mount(root, { fetch: fakeServer().fetch, now: () => NOW });
+    $('.ed-delete').click();
+    expect($('.ed-delete').classList.contains('is-armed')).toBe(true);
+    expect($('.ed-delete').textContent).toBe('Click again to delete');
+  });
+});
+
