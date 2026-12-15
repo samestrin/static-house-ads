@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "creatives": [
+    {
+      "id": "house-example-one",
+      "slots": ["sidebar", "inline"],
+      "url": "https://example.com/",
+      "title": "Example One",
+      "body": "A short line about one of your other sites.",
+      "cta": "Take a look"
+    },
+    {
+      "id": "house-example-two",
+      "weight": 2,
+      "slots": ["sidebar", "inline"],
+      "tags": ["devtools"],
+      "url": "https://example.org/",
+      "title": "Example Two",
+      "body": "Shown twice as often, and only on pages tagged devtools.",
+      "cta": "Learn more"
+    }
+  ]
+}

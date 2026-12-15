@@ -1,0 +1,25 @@
+{
+  "name": "static-house-ads",
+  "version": "0.1.0",
+  "description": "Server-free house promos and flat-rate sponsorships for sites you own",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build/cli.js",
+    "test": "vitest run",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "happy-dom": "^21.0.4",
+    "vitest": "^5.1.2"
+  }
+}
