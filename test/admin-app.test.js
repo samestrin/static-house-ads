@@ -330,3 +330,90 @@ describe('board', () => {
   });
 });
 
+describe('chips', () => {
+  const T = { ...A, slots: ['sidebar'], tags: ['go'], include_sites: ['x.dev'] };
+  const I = { id: 'inl', slots: ['inline'], url: 'https://i.example/', title: 'I' };
+  const chips = (name) => [...$(`[data-chips="${name}"]`).querySelectorAll('.ed-chip__text')].map((n) => n.textContent);
+  const entry = (name) => $(`[data-chips="${name}"] .ed-chips__input`);
+  const key = (el, k) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const typeEntry = (name, v) => {
+    const el = entry(name);
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return el;
+  };
+  const saved = async (server) => {
+    $('.ed-save').click();
+    await vi.waitFor(() => expect(server.calls.some((c) => c.method === 'PUT')).toBe(true));
+    return JSON.parse(server.calls.find((c) => c.method === 'PUT').body).creatives;
+  };
+
+  it('shows list values as chips, with the hidden field holding the same list', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [T, I] }).fetch, now: () => NOW });
+    expect(chips('tags')).toEqual(['go']);
+    expect(chips('include_sites')).toEqual(['x.dev']);
+    expect(chips('exclude_sites')).toEqual([]);
+    expect($('[name="tags"]').type).toBe('hidden');
+  });
+
+  it('adds a chip on Enter or comma, splits a pasted list, and saves it', async () => {
+    const server = fakeServer({ version: 1, creatives: [T, I] });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    key(typeEntry('tags', 'rust'), 'Enter');
+    typeEntry('tags', 'a, b,');
+    expect(chips('tags')).toEqual(['go', 'rust', 'a', 'b']);
+    expect(entry('tags').value).toBe('');
+    typeEntry('tags', 'go,');
+    expect(chips('tags')).toEqual(['go', 'rust', 'a', 'b']);
+    expect((await saved(server))[0].tags).toEqual(['go', 'rust', 'a', 'b']);
+  });
+
+  it('adds typed text when the box loses focus, so it is not lost on Save', async () => {
+    const server = fakeServer({ version: 1, creatives: [T, I] });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    typeEntry('exclude_sites', 'y.dev').dispatchEvent(new Event('blur'));
+    expect(chips('exclude_sites')).toEqual(['y.dev']);
+    expect((await saved(server))[0].exclude_sites).toEqual(['y.dev']);
+  });
+
+  it('takes a chip away with its button, and the last chip with Backspace in an empty box', async () => {
+    const server = fakeServer({ version: 1, creatives: [{ ...T, tags: ['a', 'b', 'c'] }, I] });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    $('[data-chips="tags"] .ed-chip__x[data-value="a"]').click();
+    expect(chips('tags')).toEqual(['b', 'c']);
+    key(entry('tags'), 'Backspace');
+    expect(chips('tags')).toEqual(['b']);
+    expect((await saved(server))[0].tags).toEqual(['b']);
+  });
+
+  it('shows every slot name in use as a toggle, pressed for this card, and adds a slot by toggling', async () => {
+    const server = fakeServer({ version: 1, creatives: [T, I] });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    const toggles = $$('[data-chips="slots"] .ed-slot');
+    expect(toggles.map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+      ['sidebar', 'true'],
+      ['inline', 'false'],
+    ]);
+    toggles[1].click();
+    expect($$('[data-chips="slots"] .ed-slot').map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'true']);
+    key(typeEntry('slots', 'footer'), 'Enter');
+    expect($$('[data-chips="slots"] .ed-slot').map((b) => b.textContent)).toEqual(['sidebar', 'inline', 'footer']);
+    expect((await saved(server))[0].slots).toEqual(['sidebar', 'inline', 'footer']);
+  });
+
+  it('shows the chips of the newly selected card', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [T, I] }).fetch, now: () => NOW });
+    $$('.ed-item').find((t) => t.querySelector('.ed-item__id').textContent === 'inl').click();
+    expect(chips('tags')).toEqual([]);
+    expect($$('[data-chips="slots"] .ed-slot[aria-pressed="true"]').map((b) => b.textContent)).toEqual(['inline']);
+  });
+
+  it('keeps an untouched list exactly as in the file', async () => {
+    const odd = { ...T, tags: ['Go', 'go'] };
+    const server = fakeServer({ version: 1, creatives: [odd, I] });
+    await mount(root, { fetch: server.fetch, now: () => NOW });
+    type('title', 'Changed');
+    expect((await saved(server))[0].tags).toEqual(['Go', 'go']);
+  });
+});
+
