@@ -81,7 +81,7 @@ export function trackView(node, props) {
       inView = entry.isIntersecting && entry.intersectionRatio >= VIEW_RATIO - RATIO_SLACK;
       update();
     },
-    { threshold: [0, VIEW_RATIO] },
+    { threshold: [0, VIEW_RATIO - RATIO_SLACK, VIEW_RATIO] },
   );
   doc.addEventListener('visibilitychange', update);
   observer.observe(node);
