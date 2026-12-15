@@ -423,7 +423,12 @@ describe('runs sentence and sponsored switch', () => {
     expect($('.ed-flight').textContent).toBe('Always on - live');
     $$('.ed-item')[1].click();
     expect($('.ed-flight').textContent).toBe('Runs until Jan 1, 2027, 12:00 AM UTC - expired');
-    type('end_at', 'nope');
+    type('end_at', '');
+    expect($('.ed-flight').textContent).toBe('Always on - live');
+  });
+
+  it('says so when the file has a date the editor cannot read', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [{ ...A, end_at: 'soon' }] }).fetch, now: () => NOW });
     expect($('.ed-flight').textContent).toBe('End date is not readable');
   });
 

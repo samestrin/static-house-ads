@@ -86,6 +86,34 @@ export function fromForm(f, original = {}, touched = null) {
 const ORDER = ['id', 'tier', 'weight', 'slots', 'include_sites', 'exclude_sites', 'tags', 'start_at', 'end_at', 'url', 'title', 'body', 'cta', 'image', 'image_alt', 'sponsored'];
 const rank = (k) => (ORDER.includes(k) ? ORDER.indexOf(k) : ORDER.length);
 
+// A plain sentence saying when a card runs, in the user's time zone (or the
+// one given), so a wrong day or time zone is easy to spot.
+export function flightText(c, now = Date.now(), { timeZone } = {}) {
+  const fmt = new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+    timeZone,
+    timeZoneName: 'short',
+  });
+  const start = c.start_at ? Date.parse(c.start_at) : null;
+  const end = c.end_at ? Date.parse(c.end_at) : null;
+  if (Number.isNaN(start)) return 'Start date is not readable';
+  if (Number.isNaN(end)) return 'End date is not readable';
+  if (start !== null && end !== null && end <= start) return 'Ends before it starts';
+  const when =
+    start !== null && end !== null
+      ? `Runs ${fmt.format(start)} to ${fmt.format(end)}`
+      : start !== null
+        ? `Runs from ${fmt.format(start)} with no end`
+        : end !== null
+          ? `Runs until ${fmt.format(end)}`
+          : 'Always on';
+  return `${when} - ${status(c, now)}`;
+}
+
 export function status(c, now = Date.now()) {
   if (c.start_at && now < Date.parse(c.start_at)) return 'scheduled';
   if (c.end_at && now >= Date.parse(c.end_at)) return 'expired';

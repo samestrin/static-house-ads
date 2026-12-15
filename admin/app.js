@@ -2,7 +2,7 @@
 // value, never as HTML.
 import { renderCard } from '../src/render.js';
 import { validateManifest } from '../build/validate.js';
-import { toForm, fromForm, groupErrors, newCreative, copyCreative } from './model.js';
+import { toForm, fromForm, groupErrors, newCreative, copyCreative, flightText } from './model.js';
 import { lanes } from './board.js';
 
 const FIELDS = [
@@ -45,13 +45,14 @@ function previewBase() {
   }
 }
 
-export async function mount(root, { fetch = window.fetch.bind(window), now = Date.now } = {}) {
+export async function mount(root, { fetch = window.fetch.bind(window), now = Date.now, timeZone } = {}) {
   const state = { manifest: null, creatives: [], selected: -1, touched: new Set(), saved: '', etag: '', confirmDelete: false, saving: false };
 
   const message = h('p', { class: 'ed-message', role: 'status' });
   const dirty = h('span', { class: 'ed-dirty', text: 'Unsaved changes', hidden: true });
   const save = h('button', { class: 'ed-save', type: 'button', text: 'Save', onclick: () => doSave() });
   const board = h('section', { class: 'ed-board', 'aria-label': 'Cards by slot' });
+  const flight = h('p', { class: 'ed-flight', 'aria-live': 'polite' });
   const errors = h('ul', { class: 'ed-errors' });
   const preview = h('div', { class: 'ed-preview' });
   const empty = h('p', { class: 'ed-empty', text: 'No cards yet. Add one to start.', hidden: true });
@@ -152,13 +153,20 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
     const input =
       f.kind === 'textarea'
         ? h('textarea', { id, name: f.name, rows: '3' })
-        : h('input', { id, name: f.name, type: f.type || 'text', step: f.type === 'datetime-local' ? '1' : undefined });
+        : h('input', {
+            id,
+            name: f.name,
+            type: f.type || 'text',
+            step: f.type === 'datetime-local' ? '1' : undefined,
+            role: f.type === 'checkbox' ? 'switch' : undefined,
+          });
     const hint = f.hint ? h('small', { text: f.hint }) : null;
     form.append(
       f.type === 'checkbox'
         ? h('label', { class: 'ed-field ed-field--check' }, input, h('span', { text: f.label }))
         : h('div', { class: 'ed-field' }, h('label', { for: id, text: f.label }), input, hint),
     );
+    if (f.name === 'end_at') form.append(flight);
   }
   form.append(h('div', { class: 'ed-actions' }, copy, del));
 
@@ -288,6 +296,8 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
   function refresh() {
     const errs = allErrors();
     renderBoard(errs);
+    const sel = state.creatives[state.selected];
+    flight.textContent = sel ? flightText(sel, now(), { timeZone }) : '';
     errors.replaceChildren(
       ...[...errs.general, ...(errs.byIndex[state.selected] || [])].map((m) => h('li', { text: m })),
     );
