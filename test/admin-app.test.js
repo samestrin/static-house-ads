@@ -100,6 +100,24 @@ describe('editor', () => {
     await vi.waitFor(() => expect($('.ed-dirty').hidden).toBe(true));
   });
 
+  it('keeps edits typed during a save marked as unsaved', async () => {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const fetch = vi.fn(async (url, opts = {}) => {
+      if (!opts.method) return new Response(JSON.stringify({ version: 1, creatives: [A] }));
+      await gate;
+      return new Response(JSON.stringify({ ok: true, creatives: 1 }));
+    });
+    await mount(root, { fetch, now: () => NOW });
+    type('title', 'First');
+    $('.ed-save').click();
+    type('title', 'Typed while saving');
+    release();
+    await vi.waitFor(() => expect($('.ed-message').textContent).toMatch(/Saved/));
+    expect(JSON.parse(fetch.mock.calls[1][1].body).creatives[0].title).toBe('First');
+    expect($('.ed-dirty').hidden).toBe(false);
+  });
+
   it('shows the server errors when a save is refused', async () => {
     const server = fakeServer(undefined, { saveStatus: 422, saveBody: { errors: ['creatives[0].url: must be an https URL'] } });
     await mount(root, { fetch: server.fetch, now: () => NOW });
