@@ -13,17 +13,14 @@ permissions:
 
 jobs:
   check:
-    # A pull request from a fork runs on GitHub's runners, never on the
-    # owner's self-hosted ones.
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || fromJSON('["self-hosted","gauntlet"]') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          # No `cache: npm`: gauntlet keeps ~/.npm on its own disk, and the
-          # post-step would upload that whole shared cache (GBs) to GitHub.
+          cache: npm
       - run: npm ci
       - run: npm run lint
       - run: npm test -- --coverage
