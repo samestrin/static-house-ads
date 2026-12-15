@@ -132,7 +132,11 @@ export async function mount(root, { fetch = window.fetch.bind(window), now = Dat
           ),
         );
       }
-      box.replaceChildren(...parts, entry);
+      // Swap the chips but never move the text box: moving it drops focus,
+      // and the next keys (a space) would scroll the page instead.
+      for (const n of [...box.childNodes]) if (n !== entry) n.remove();
+      if (entry.parentNode !== box) box.append(entry);
+      for (const n of parts) box.insertBefore(n, entry);
     }
     entry.addEventListener('input', () => {
       const v = entry.value;
