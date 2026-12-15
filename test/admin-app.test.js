@@ -272,3 +272,61 @@ describe('editor', () => {
   });
 });
 
+describe('board', () => {
+  const S = { id: 'sponsor', slots: ['inline'], url: 'https://s.example/', title: 'Sponsor', tier: 1, sponsored: true, tags: ['go'] };
+  const C = { id: 'house-c', slots: ['sidebar', 'inline'], url: 'https://c.example/', title: 'Site C', weight: 3 };
+  const lane = (slot) => $$('.ed-lane').find((l) => l.querySelector('.ed-lane__name').textContent === slot);
+
+  it('shows one lane per slot, and a card in two slots in both lanes', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [A, B, S, C] }).fetch, now: () => NOW });
+    expect($$('.ed-lane__name').map((n) => n.textContent)).toEqual(['sidebar', 'inline']);
+    const ids = (slot) => [...lane(slot).querySelectorAll('.ed-item__id')].map((n) => n.textContent);
+    expect(ids('sidebar')).toEqual(['house-a', 'house-c', 'old-promo']);
+    expect(ids('inline')).toEqual(['sponsor', 'house-c']);
+  });
+
+  it('sizes tiles by share, marks fallback, limited, sponsored and expired tiles', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [A, B, S, C] }).fetch, now: () => NOW });
+    const tiles = [...lane('sidebar').querySelectorAll('.ed-item')];
+    expect(tiles.map((t) => t.style.flexGrow)).toEqual(['25', '75', '']);
+    expect(tiles[2].classList.contains('ed-item--expired')).toBe(true);
+    const inline = [...lane('inline').querySelectorAll('.ed-item')];
+    expect(inline[0].classList.contains('ed-item--sponsored')).toBe(true);
+    expect(inline[0].title).toMatch(/100% of inline/);
+    expect(inline[0].title).toMatch(/only on pages/i);
+    expect(inline[1].classList.contains('ed-item--fallback')).toBe(true);
+    expect(inline[1].title).toMatch(/fallback/i);
+    expect(lane('inline').querySelector('.ed-lane__notch')).not.toBeNull();
+  });
+
+  it('selects the card from either of its tiles, with a button or the keyboard', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [A, B, S, C] }).fetch, now: () => NOW });
+    const inlineC = [...lane('inline').querySelectorAll('.ed-item')][1];
+    expect(inlineC.tagName).toBe('BUTTON');
+    inlineC.click();
+    expect($('[name="id"]').value).toBe('house-c');
+    expect($$('.ed-item.is-selected')).toHaveLength(2);
+    [...lane('sidebar').querySelectorAll('.ed-item')][0].click();
+    expect($('[name="id"]').value).toBe('house-a');
+  });
+
+  it('ends the first lane with one Add card tile, and shows a large one when empty', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [A, S] }).fetch, now: () => NOW });
+    expect($$('.ed-add')).toHaveLength(1);
+    expect(lane('sidebar').lastElementChild.classList.contains('ed-add')).toBe(true);
+    document.body.innerHTML = '<div id="root"></div>';
+    root = document.getElementById('root');
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [] }).fetch, now: () => NOW });
+    expect($$('.ed-add')).toHaveLength(1);
+    expect($('.ed-add').classList.contains('ed-add--large')).toBe(true);
+    expect($('.ed-add').textContent).toMatch(/first card/);
+  });
+
+  it('updates the board as a card is edited', async () => {
+    await mount(root, { fetch: fakeServer({ version: 1, creatives: [A, C] }).fetch, now: () => NOW });
+    type('weight', '3');
+    const tiles = [...lane('sidebar').querySelectorAll('.ed-item')];
+    expect(tiles.map((t) => t.style.flexGrow)).toEqual(['50', '50']);
+  });
+});
+

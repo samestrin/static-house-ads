@@ -251,7 +251,7 @@ describe('admin server: files', () => {
   });
 
   it('serves the shared browser modules the editor imports', async () => {
-    for (const p of ['/src/render.js', '/src/select.js', '/build/validate.js', '/admin/model.js', '/admin/app.js']) {
+    for (const p of ['/src/render.js', '/src/select.js', '/build/validate.js', '/admin/model.js', '/admin/app.js', '/admin/board.js']) {
       const res = await request('GET', p);
       expect(res.status, p).toBe(200);
       expect(res.headers['content-type'], p).toMatch(/text\/javascript/);
