@@ -72,6 +72,37 @@ describe('isLive', () => {
     const c = creative({ url: 'https://www.site-a.dev/pricing' });
     expect(isLive(c, ctx())).toBe(false);
   });
+  it('treats a subdomain as the same site, in both directions', () => {
+    const parent = creative({ url: 'https://site-a.dev/' });
+    expect(isLive(parent, ctx({ host: 'blog.site-a.dev' }))).toBe(false);
+    expect(isLive(parent, ctx({ host: 'www.blog.site-a.dev' }))).toBe(false);
+    expect(isLive(parent, ctx({ host: 'BLOG.Site-A.dev.' }))).toBe(false);
+    const child = creative({ url: 'https://blog.site-a.dev/' });
+    expect(isLive(child, ctx({ host: 'site-a.dev' }))).toBe(false);
+    expect(isLive(child, ctx({ host: 'www.site-a.dev' }))).toBe(false);
+  });
+  it('does not treat look-alike or sibling hosts as the same site', () => {
+    const c = creative({ url: 'https://site-a.dev/' });
+    expect(isLive(c, ctx({ host: 'notsite-a.dev' }))).toBe(true);
+    expect(isLive(c, ctx({ host: 'site-a.dev.example.com' }))).toBe(true);
+    const sibling = creative({ url: 'https://a.netlify.app/' });
+    expect(isLive(sibling, ctx({ host: 'b.netlify.app' }))).toBe(true);
+    const blog = creative({ url: 'https://blog.site-a.dev/' });
+    expect(isLive(blog, ctx({ host: 'shop.site-a.dev' }))).toBe(true);
+  });
+  it('treats every trailing dot as the same host', () => {
+    const c = creative({ url: 'https://site-a.dev../' });
+    expect(isLive(c, ctx({ host: 'site-a.dev' }))).toBe(false);
+    expect(normalizeHost('Site-A.dev..')).toBe('site-a.dev');
+  });
+  it('does not hide a creative on a page with no host', () => {
+    expect(isLive(creative({ url: 'https://site-a.dev../' }), ctx({ host: '' }))).toBe(true);
+  });
+  it('matches IP and single-label hosts exactly', () => {
+    expect(isLive(creative({ url: 'https://127.0.0.1/' }), ctx({ host: '127.0.0.1' }))).toBe(false);
+    expect(isLive(creative({ url: 'https://127.0.0.1/' }), ctx({ host: '27.0.0.1' }))).toBe(true);
+    expect(isLive(creative({ url: 'https://localhost/' }), ctx({ host: 'app.localhost' }))).toBe(false);
+  });
   it('rejects a creative whose url does not parse', () => {
     expect(isLive(creative({ url: 'not a url' }), ctx())).toBe(false);
   });

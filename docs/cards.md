@@ -41,7 +41,7 @@
 | `tier` | no | `2` | Whole number, 0 or more. Lower wins. |
 | `weight` | no | `1` | Number above 0. Share of draws within its tier. |
 | `include_sites` | no | `[]` | Bare host names, matched exactly (`example.com` does not match `blog.example.com`). Empty means every site. `www.` is ignored. |
-| `exclude_sites` | no | `[]` | Bare host names. |
+| `exclude_sites` | no | `[]` | Bare host names, matched exactly, like `include_sites`. |
 | `tags` | no | `[]` | When set, the slot's `data-tags` must share at least one tag. Case is ignored. |
 | `start_at`, `end_at` | no | none | ISO 8601 with a time zone. `start_at` is inclusive, `end_at` is exclusive. |
 | `body`, `cta` | no | `""` | Plain text. Left out when empty. |
@@ -55,7 +55,7 @@ Unknown fields fail the build, so a typo such as `end_date` cannot silently turn
 
 For each slot, in page order:
 
-1. Keep creatives that list the slot, are inside their dates, are allowed on this site, match the slot's tags, do not link to this site, and are not already on the page.
+1. Keep creatives that list the slot, are inside their dates, are allowed on this site, match the slot's tags, do not link to this site (a subdomain counts as the same site, either way round; two sibling subdomains such as `blog.example.com` and `shop.example.com` do not), and are not already on the page.
 2. Keep only the lowest `tier` number among them.
 3. Pick one at random by `weight`.
 
