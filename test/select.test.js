@@ -87,6 +87,21 @@ describe('isLive', () => {
     expect(isLive(c, ctx({ host: 'site-a.dev.example.com' }))).toBe(true);
     const sibling = creative({ url: 'https://a.netlify.app/' });
     expect(isLive(sibling, ctx({ host: 'b.netlify.app' }))).toBe(true);
+    const blog = creative({ url: 'https://blog.site-a.dev/' });
+    expect(isLive(blog, ctx({ host: 'shop.site-a.dev' }))).toBe(true);
+  });
+  it('treats every trailing dot as the same host', () => {
+    const c = creative({ url: 'https://site-a.dev../' });
+    expect(isLive(c, ctx({ host: 'site-a.dev' }))).toBe(false);
+    expect(normalizeHost('Site-A.dev..')).toBe('site-a.dev');
+  });
+  it('does not hide a creative on a page with no host', () => {
+    expect(isLive(creative({ url: 'https://site-a.dev../' }), ctx({ host: '' }))).toBe(true);
+  });
+  it('matches IP and single-label hosts exactly', () => {
+    expect(isLive(creative({ url: 'https://127.0.0.1/' }), ctx({ host: '127.0.0.1' }))).toBe(false);
+    expect(isLive(creative({ url: 'https://127.0.0.1/' }), ctx({ host: '27.0.0.1' }))).toBe(true);
+    expect(isLive(creative({ url: 'https://localhost/' }), ctx({ host: 'app.localhost' }))).toBe(false);
   });
   it('rejects a creative whose url does not parse', () => {
     expect(isLive(creative({ url: 'not a url' }), ctx())).toBe(false);
