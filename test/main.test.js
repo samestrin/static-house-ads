@@ -64,6 +64,91 @@ describe('run', () => {
     expect(slots[2].hidden).toBe(true);
   });
 
+  it('sends each slot on a page to a different site when it can', () => {
+    document.body.innerHTML =
+      '<div data-promo-slot="sidebar"></div><div data-promo-slot="inline"></div>';
+    run(
+      opts([
+        creative({ id: 'b-small', url: 'https://site-b.dev/' }),
+        creative({ id: 'b-big', slots: ['inline'], url: 'https://www.site-b.dev/x' }),
+        creative({ id: 'b-blog', slots: ['inline'], url: 'https://blog.site-b.dev/' }),
+        creative({ id: 'c-big', slots: ['inline'], url: 'https://site-c.dev/' }),
+      ]),
+    );
+    const [side, inline] = document.querySelectorAll('[data-promo-slot]');
+    expect(side.dataset.promoId).toBe('b-small');
+    expect(inline.dataset.promoId).toBe('c-big');
+  });
+
+  it('falls back to a site already on the page rather than leave a slot empty', () => {
+    document.body.innerHTML =
+      '<div data-promo-slot="sidebar"></div><div data-promo-slot="inline"></div><div data-promo-slot="inline"></div>';
+    run(
+      opts([
+        creative({ id: 'b-small' }),
+        creative({ id: 'b-big', slots: ['inline'] }),
+      ]),
+    );
+    const [side, one, two] = document.querySelectorAll('[data-promo-slot]');
+    expect(side.dataset.promoId).toBe('b-small');
+    expect(one.dataset.promoId).toBe('b-big');
+    expect(two.hidden).toBe(true);
+  });
+
+  it('counts sites already on the page from an earlier run', () => {
+    document.body.innerHTML =
+      '<div data-promo-slot="sidebar" data-promo-done data-promo-id="b-small"></div><div data-promo-slot="inline"></div>';
+    run(
+      opts([
+        creative({ id: 'b-small' }),
+        creative({ id: 'b-big', slots: ['inline'] }),
+        creative({ id: 'c-big', slots: ['inline'], url: 'https://site-c.dev/' }),
+      ]),
+    );
+    expect(document.querySelectorAll('[data-promo-slot]')[1].dataset.promoId).toBe('c-big');
+  });
+
+  it('gives a later slot a lower-tier card when the top-tier card links to a taken site', () => {
+    document.body.innerHTML =
+      '<div data-promo-slot="sidebar"></div><div data-promo-slot="inline"></div>';
+    run(
+      opts([
+        creative({ id: 'sponsor-a', tier: 1, slots: ['sidebar', 'inline'], url: 'https://x.dev/' }),
+        creative({ id: 'sponsor-b', tier: 1, slots: ['inline'], url: 'https://x.dev/b' }),
+        creative({ id: 'house', tier: 2, slots: ['inline'], url: 'https://y.dev/' }),
+      ]),
+    );
+    const [side, inline] = document.querySelectorAll('[data-promo-slot]');
+    expect(side.dataset.promoId).toBe('sponsor-a');
+    expect(inline.dataset.promoId).toBe('house');
+  });
+
+  it('still uses a taken top-tier site when nothing else is live for the slot', () => {
+    document.body.innerHTML =
+      '<div data-promo-slot="sidebar"></div><div data-promo-slot="inline"></div>';
+    run(
+      opts([
+        creative({ id: 'sponsor-a', tier: 1, url: 'https://x.dev/' }),
+        creative({ id: 'sponsor-b', tier: 1, slots: ['inline'], url: 'https://x.dev/b' }),
+      ]),
+    );
+    expect(document.querySelectorAll('[data-promo-slot]')[1].dataset.promoId).toBe('sponsor-b');
+  });
+
+  it('ignores earlier cards with unknown ids or bad urls and still fills the slot', () => {
+    document.body.innerHTML =
+      '<div data-promo-slot="sidebar" data-promo-done data-promo-id="gone"></div>' +
+      '<div data-promo-slot="sidebar" data-promo-done data-promo-id="bad"></div>' +
+      '<div data-promo-slot="inline"></div>';
+    run(
+      opts([
+        creative({ id: 'bad', url: 'not a url' }),
+        creative({ id: 'c-big', slots: ['inline'], url: 'https://site-c.dev/' }),
+      ]),
+    );
+    expect(document.querySelectorAll('[data-promo-slot]')[2].dataset.promoId).toBe('c-big');
+  });
+
   it('collapses a slot with no match and leaves the page alone', () => {
     document.body.innerHTML = '<p id="x">content</p><div data-promo-slot="inline"></div>';
     run(opts([creative()]));

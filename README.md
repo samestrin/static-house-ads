@@ -37,7 +37,7 @@ npm run demo   # builds with the demo page and serves it at http://127.0.0.1:800
 Output of `npm run build` with the sample `cards.json`:
 
 ```text
-built /path/to/static-house-ads/dist/p.js: 2 creatives, 5185 bytes, 2344 gzipped
+built /path/to/static-house-ads/dist/p.js: 2 creatives, 5517 bytes, 2482 gzipped
 ```
 
 `dist/` now holds `p.js`, `_headers`, and any local images under content-hashed names. The demo page `index.html` is added only by `npm run demo` or `npm run build -- --demo`, so a live promo host serves only the script, the headers and the images. A live copy of the demo page runs at https://static-house-ads-demo.netlify.app.
@@ -82,7 +82,7 @@ Add a creative with the local editor (`npm run admin`, see [docs/editor.md](docs
 }
 ```
 
-Each slot shows one live creative, picked from the lowest `tier` that has one, then at random by `weight`. A slot with no match is hidden. Style the card with the `shp-card` classes, and reserve the slot's space in your CSS so the page does not jump. See [the card reference](docs/cards.md) for every field.
+Each slot shows one live creative, picked from the lowest `tier` that has one, then at random by `weight`. A slot prefers a creative for a site no other slot on the page links to, even from a higher `tier` number. A slot with no match is hidden. Style the card with the `shp-card` classes, and reserve the slot's space in your CSS so the page does not jump. See [the card reference](docs/cards.md) for every field.
 
 ## Configuration
 
@@ -118,7 +118,7 @@ cards manifest is invalid:
 
 1. `build/validate.js` checks the manifest and fills defaults. Unknown fields, impossible dates, duplicate ids and non-https links all fail.
 2. `build/build.js` copies local images under content-hashed names, then bundles `src/` with esbuild, inlining the creatives as a constant.
-3. In the browser, `p.js` finds every `[data-promo-slot]`, keeps the live creatives for each slot (slot, dates, sites, tags, not self-promoting, not already on the page), and renders the pick as a plain link card.
+3. In the browser, `p.js` finds every `[data-promo-slot]`, keeps the live creatives for each slot (slot, dates, sites, tags, not self-promoting, not already on the page, preferring a site no other slot links to), and renders the pick as a plain link card.
 
 File and attribute names avoid the word "ad", because ad-block filter lists hide scripts and elements with names like `ads.js` or `ad-slot`.
 

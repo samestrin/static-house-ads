@@ -7,7 +7,7 @@ export function normalizeHost(host) {
     .replace(/^www\./, '');
 }
 
-function hostOf(url) {
+export function hostOf(url) {
   try {
     return normalizeHost(new URL(url).hostname);
   } catch {
@@ -41,7 +41,8 @@ export function topPool(live) {
   return live.filter((c) => c.tier === top);
 }
 
-// ctx: { slot, host, tags: string[], now: epoch ms, exclude: Set<id> }
+// ctx: { slot, host, tags: string[], now: epoch ms, exclude: Set<id>,
+//        taken?: host[] (sites already linked from this page) }
 export function isLive(c, ctx) {
   const host = normalizeHost(ctx.host);
   if (ctx.exclude.has(c.id)) return false;
@@ -51,6 +52,7 @@ export function isLive(c, ctx) {
   if (inList(c.exclude_sites, host)) return false;
   const target = hostOf(c.url);
   if (target === null || sameSite(target, host)) return false;
+  if (ctx.taken && ctx.taken.some((h) => sameSite(target, h))) return false;
   if (c.tags.length && !c.tags.some((t) => ctx.tags.includes(t))) return false;
   return true;
 }

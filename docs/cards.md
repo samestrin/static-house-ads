@@ -56,6 +56,7 @@ Unknown fields fail the build, so a typo such as `end_date` cannot silently turn
 For each slot, in page order:
 
 1. Keep creatives that list the slot, are inside their dates, are allowed on this site, match the slot's tags, do not link to this site (a subdomain counts as the same site, either way round; two sibling subdomains such as `blog.example.com` and `shop.example.com` do not), and are not already on the page.
+   Also drop creatives that link to a site another slot on this page already links to (same site rule as above). If that leaves nothing, keep them, so the slot is not left empty.
 2. Keep only the lowest `tier` number among them.
 3. Pick one at random by `weight`.
 
@@ -81,6 +82,6 @@ The script adds no styles. `public/index.html` has a small example stylesheet.
 
 ## Selling a sponsorship
 
-Add the sponsor at `tier: 1` with `sponsored: true`, a `start_at` and an `end_at`. While the flight is live, it fills its slots ahead of your house creatives. Give a house creative `tier: 1` too, and the weights set the share of voice: sponsor `weight: 50` with house `weight: 50` is a 50% share. When the flight ends, the house creatives return by themselves.
+Add the sponsor at `tier: 1` with `sponsored: true`, a `start_at` and an `end_at`. While the flight is live, it fills its slots ahead of your house creatives. Give a house creative `tier: 1` too, and the weights set the share of voice: sponsor `weight: 50` with house `weight: 50` gives the sponsor half of the draws for the first slot that can show it. When the flight ends, the house creatives return by themselves. Each page links to a site only once while another creative can fill the slot, so later slots on the same page go to other sites. A sponsor usually gets at most one slot per page, so sell the share per page, not per slot.
 
 UTM values already in a sponsor's `url` are kept, so the sponsor's own reporting keeps working. See [measuring](measuring.md).
