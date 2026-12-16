@@ -72,6 +72,22 @@ describe('isLive', () => {
     const c = creative({ url: 'https://www.site-a.dev/pricing' });
     expect(isLive(c, ctx())).toBe(false);
   });
+  it('treats a subdomain as the same site, in both directions', () => {
+    const parent = creative({ url: 'https://site-a.dev/' });
+    expect(isLive(parent, ctx({ host: 'blog.site-a.dev' }))).toBe(false);
+    expect(isLive(parent, ctx({ host: 'www.blog.site-a.dev' }))).toBe(false);
+    expect(isLive(parent, ctx({ host: 'BLOG.Site-A.dev.' }))).toBe(false);
+    const child = creative({ url: 'https://blog.site-a.dev/' });
+    expect(isLive(child, ctx({ host: 'site-a.dev' }))).toBe(false);
+    expect(isLive(child, ctx({ host: 'www.site-a.dev' }))).toBe(false);
+  });
+  it('does not treat look-alike or sibling hosts as the same site', () => {
+    const c = creative({ url: 'https://site-a.dev/' });
+    expect(isLive(c, ctx({ host: 'notsite-a.dev' }))).toBe(true);
+    expect(isLive(c, ctx({ host: 'site-a.dev.example.com' }))).toBe(true);
+    const sibling = creative({ url: 'https://a.netlify.app/' });
+    expect(isLive(sibling, ctx({ host: 'b.netlify.app' }))).toBe(true);
+  });
   it('rejects a creative whose url does not parse', () => {
     expect(isLive(creative({ url: 'not a url' }), ctx())).toBe(false);
   });
