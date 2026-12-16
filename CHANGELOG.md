@@ -20,6 +20,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 
+- A creative no longer shows on a subdomain of the site it links to (a `site-a.dev` card on `blog.site-a.dev`), or on the parent of a subdomain it links to.
 - A view now counts only while the tab is visible, and a ratio reported just under 50% still counts.
 - A mouse click is sent before the page navigates, so the event is not lost. Middle clicks count. GA4 sends with a beacon.
 - Images must be `https`, or come from the same origin as `p.js`.

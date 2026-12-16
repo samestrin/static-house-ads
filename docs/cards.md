@@ -55,7 +55,7 @@ Unknown fields fail the build, so a typo such as `end_date` cannot silently turn
 
 For each slot, in page order:
 
-1. Keep creatives that list the slot, are inside their dates, are allowed on this site, match the slot's tags, do not link to this site, and are not already on the page.
+1. Keep creatives that list the slot, are inside their dates, are allowed on this site, match the slot's tags, do not link to this site (a subdomain counts as the same site, either way round), and are not already on the page.
 2. Keep only the lowest `tier` number among them.
 3. Pick one at random by `weight`.
 

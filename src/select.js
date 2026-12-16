@@ -15,6 +15,11 @@ function hostOf(url) {
   }
 }
 
+// One host is the other, or a subdomain of it (either way round).
+function sameSite(a, b) {
+  return a === b || a.endsWith('.' + b) || b.endsWith('.' + a);
+}
+
 function inList(list, host) {
   return list.some((h) => normalizeHost(h) === host);
 }
@@ -42,7 +47,7 @@ export function isLive(c, ctx) {
   if (c.include_sites.length && !inList(c.include_sites, host)) return false;
   if (inList(c.exclude_sites, host)) return false;
   const target = hostOf(c.url);
-  if (target === null || target === host) return false;
+  if (target === null || sameSite(target, host)) return false;
   if (c.tags.length && !c.tags.some((t) => ctx.tags.includes(t))) return false;
   return true;
 }
