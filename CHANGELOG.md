@@ -6,6 +6,7 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 
+- Each slot on a page links to a different site when it can. A slot falls back to a site already on the page only when nothing else is live for it.
 - `npm run admin`: a local editor for `cards.json` with live preview, errors as you type, and safe saves. Listens on 127.0.0.1 only and is never deployed.
 - `npm run build -- --demo` writes the demo page. A normal build leaves it out.
 - The editor shows a board: one lane per slot, with tiles sized by each card's share of the slot today, a fallback mark for higher tiers, and status colors. It is titled Static House Ads.

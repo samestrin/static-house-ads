@@ -118,7 +118,7 @@ cards manifest is invalid:
 
 1. `build/validate.js` checks the manifest and fills defaults. Unknown fields, impossible dates, duplicate ids and non-https links all fail.
 2. `build/build.js` copies local images under content-hashed names, then bundles `src/` with esbuild, inlining the creatives as a constant.
-3. In the browser, `p.js` finds every `[data-promo-slot]`, keeps the live creatives for each slot (slot, dates, sites, tags, not self-promoting, not already on the page), and renders the pick as a plain link card.
+3. In the browser, `p.js` finds every `[data-promo-slot]`, keeps the live creatives for each slot (slot, dates, sites, tags, not self-promoting, not already on the page, preferring a site no other slot links to), and renders the pick as a plain link card.
 
 File and attribute names avoid the word "ad", because ad-block filter lists hide scripts and elements with names like `ads.js` or `ad-slot`.
 
