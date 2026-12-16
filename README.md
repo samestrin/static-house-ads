@@ -9,7 +9,7 @@ A build step checks `cards.json` and inlines it into one small script, `p.js` (a
 ## Why
 
 - **An ad server is a server to secure.** Self-hosted ad servers are a known attack target, and a compromised one sends hostile code to every site that loads its tag. Here the delivery is a static file, so there is no admin panel, database or server code on the public side.
-- **Cross-promotion should not need a platform.** Promote each of your sites on the others with a Git commit. A creative never appears on the site it links to, or on a subdomain of it.
+- **Cross-promotion should not need a platform.** Promote each of your sites on the others with a Git commit. A creative never appears on the site it links to, on a subdomain of it, or on its parent domain.
 - **Sponsorships need rules, not auctions.** Tiers, weights and flight dates let you sell a flat-rate slot ("50% share of voice for January") and fall back to house promos when it ends.
 - **Promos should not slow pages.** One deferred request, a size budget enforced at build time, and no extra JSON fetch.
 - **Bad data should fail the build, not the page.** The manifest is checked in code before anything ships, and every field is rendered as text.

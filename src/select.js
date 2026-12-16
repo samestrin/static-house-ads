@@ -3,7 +3,7 @@
 export function normalizeHost(host) {
   return String(host || '')
     .toLowerCase()
-    .replace(/\.$/, '')
+    .replace(/\.+$/, '')
     .replace(/^www\./, '');
 }
 
@@ -15,8 +15,11 @@ function hostOf(url) {
   }
 }
 
-// One host is the other, or a subdomain of it (either way round).
+// One host is the other, or a subdomain of it (either way round). Sibling
+// subdomains stay different: telling them apart from shared hosts such as
+// netlify.app would need the public suffix list.
 function sameSite(a, b) {
+  if (!a || !b) return false;
   return a === b || a.endsWith('.' + b) || b.endsWith('.' + a);
 }
 
