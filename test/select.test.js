@@ -103,6 +103,13 @@ describe('isLive', () => {
     expect(isLive(creative({ url: 'https://127.0.0.1/' }), ctx({ host: '27.0.0.1' }))).toBe(true);
     expect(isLive(creative({ url: 'https://localhost/' }), ctx({ host: 'app.localhost' }))).toBe(false);
   });
+  it('rejects a creative whose site is already taken on the page', () => {
+    const c = creative({ url: 'https://blog.other.example/' });
+    expect(isLive(c, ctx({ taken: ['other.example'] }))).toBe(false);
+    expect(isLive(c, ctx({ taken: ['else.example'] }))).toBe(true);
+    expect(isLive(c, ctx({ taken: [] }))).toBe(true);
+    expect(isLive(c, ctx())).toBe(true);
+  });
   it('rejects a creative whose url does not parse', () => {
     expect(isLive(creative({ url: 'not a url' }), ctx())).toBe(false);
   });
