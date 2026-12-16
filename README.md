@@ -37,7 +37,7 @@ npm run demo   # builds with the demo page and serves it at http://127.0.0.1:800
 Output of `npm run build` with the sample `cards.json`:
 
 ```text
-built /path/to/static-house-ads/dist/p.js: 2 creatives, 5185 bytes, 2344 gzipped
+built /path/to/static-house-ads/dist/p.js: 2 creatives, 5517 bytes, 2482 gzipped
 ```
 
 `dist/` now holds `p.js`, `_headers`, and any local images under content-hashed names. The demo page `index.html` is added only by `npm run demo` or `npm run build -- --demo`, so a live promo host serves only the script, the headers and the images. A live copy of the demo page runs at https://static-house-ads-demo.netlify.app.
@@ -82,7 +82,7 @@ Add a creative with the local editor (`npm run admin`, see [docs/editor.md](docs
 }
 ```
 
-Each slot shows one live creative, picked from the lowest `tier` that has one, then at random by `weight`. A slot with no match is hidden. Style the card with the `shp-card` classes, and reserve the slot's space in your CSS so the page does not jump. See [the card reference](docs/cards.md) for every field.
+Each slot shows one live creative, picked from the lowest `tier` that has one, then at random by `weight`. A slot prefers a creative for a site no other slot on the page links to, even from a higher `tier` number. A slot with no match is hidden. Style the card with the `shp-card` classes, and reserve the slot's space in your CSS so the page does not jump. See [the card reference](docs/cards.md) for every field.
 
 ## Configuration
 

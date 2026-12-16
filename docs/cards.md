@@ -82,6 +82,6 @@ The script adds no styles. `public/index.html` has a small example stylesheet.
 
 ## Selling a sponsorship
 
-Add the sponsor at `tier: 1` with `sponsored: true`, a `start_at` and an `end_at`. While the flight is live, it fills its slots ahead of your house creatives. Give a house creative `tier: 1` too, and the weights set the share of voice: sponsor `weight: 50` with house `weight: 50` is a 50% share. When the flight ends, the house creatives return by themselves. Each page links to a site only once while another creative can fill the slot, so a sponsor usually gets one slot per page, not all of them.
+Add the sponsor at `tier: 1` with `sponsored: true`, a `start_at` and an `end_at`. While the flight is live, it fills its slots ahead of your house creatives. Give a house creative `tier: 1` too, and the weights set the share of voice: sponsor `weight: 50` with house `weight: 50` gives the sponsor half of the draws for the first slot that can show it. When the flight ends, the house creatives return by themselves. Each page links to a site only once while another creative can fill the slot, so later slots on the same page go to other sites. A sponsor usually gets at most one slot per page, so sell the share per page, not per slot.
 
 UTM values already in a sponsor's `url` are kept, so the sponsor's own reporting keeps working. See [measuring](measuring.md).
